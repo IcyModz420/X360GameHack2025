@@ -507,6 +507,16 @@ using System.Text;
             return 0;
         }
 
+        /// <summary>Reads the running executable's identity from a single XBDM header read.</summary>
+        public (uint TitleId, uint MediaId, uint Version) GetRunningTitleIdentity()
+        {
+            uint address = RunningExecutionInfo();
+            if (address == 0) return (0, 0, 0);
+            byte[] block = GetMemory(address, 16);
+            if (block == null || block.Length != 16) return (0, 0, 0);
+            return (Be(block, 12), Be(block, 0), Be(block, 4));
+        }
+
         /// <summary>Address of the running program's execution info block (media id, version, base version, title id), or 0.</summary>
         private uint RunningExecutionInfo()
         {

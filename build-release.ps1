@@ -70,6 +70,7 @@ try { [void][System.Reflection.AssemblyName]::GetAssemblyName($launcher) } catch
 if ($isDotNet) { throw 'X360GameHack.DiskReader.exe is a .NET program - it must be the native launcher (DiskReader\Launcher).' }
 # What is tested and what is BETA travels with the program (the Q & A points to it).
 if (Test-Path "$PSScriptRoot\TESTING.md") { Copy-Item "$PSScriptRoot\TESTING.md" $stage -Force }
+Copy-Item "$PSScriptRoot\Installer\Diagnose Launch.cmd" $stage -Force
 # Files downloaded from the internet carry a "mark of the web"; strip it so the shipped copy is clean.
 Get-ChildItem $stage -Recurse -File | Unblock-File
 

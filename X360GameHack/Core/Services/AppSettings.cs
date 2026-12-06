@@ -95,6 +95,7 @@ namespace X360GameHack.Core.Services
         /// <summary>The log starts closed (more room for the page); this records that the new default was applied once to older settings.</summary>
         public bool LogStartsClosed { get; set; }
         public List<string> RecentFiles { get; set; } = new List<string>();
+        public List<IdChoice> SavedResignIds { get; set; } = new List<IdChoice>();
         public int WindowWidth { get; set; }
         public int WindowHeight { get; set; }
         /// <summary>Where the window was last left (int.MinValue = never set, so centre it).</summary>
@@ -180,8 +181,20 @@ namespace X360GameHack.Core.Services
         // --- Xenia and xemu ---
         public string XeniaPath { get; set; } = "";
         public string XemuPath { get; set; } = "";
+        public string BinkPlayerPath { get; set; } = "";
+        public string XemuBootRom { get; set; } = "";
+        public string XemuBios { get; set; } = "";
+        public string XemuHardDisk { get; set; } = "";
+        public string XemuEeprom { get; set; } = "";
+        public bool XemuFullscreen { get; set; }
+        public bool XemuSnapshot { get; set; }
+        public bool XemuAutoBindControllers { get; set; } = true;
+        public string XemuControllerMappings { get; set; } = "";
         /// <summary>Where "Play in Xenia" keeps games copied from the console. Empty = Documents\X360GameHack\Xenia Games.</summary>
         public string XeniaGamesDir { get; set; } = "";
+        /// <summary>CoD FastFiles: the last .ff opened and the file inside it that was open in the editor (reopened when you come back).</summary>
+        public string LastFastFile { get; set; } = "";
+        public string LastFastFileEntry { get; set; } = "";
         /// <summary>Where original Xbox games copied off a drive for xemu go (empty = Documents\X360GameHack\Original Xbox Games).</summary>
         public string XemuGamesDir { get; set; } = "";
         /// <summary>Keep Xenia's input setting on every controller (Xbox, PlayStation, Switch Pro, others) whenever the program starts it.</summary>
@@ -205,6 +218,7 @@ namespace X360GameHack.Core.Services
 
         // --- Appearance ---
         public string ThemeName { get; set; } = ThemePalette.DefaultName;
+        public string LanguageCode { get; set; } = "en";
         public List<ThemePalette> CustomThemes { get; set; } = new List<ThemePalette>();
 
         // --- Folders ---
@@ -219,17 +233,18 @@ namespace X360GameHack.Core.Services
 
         public static void Load()
         {
+            bool hadFile = File.Exists(FilePath);
+            string beforeXenia = null, beforeXemu = null;
             try
             {
-                if (File.Exists(FilePath))
+                if (hadFile)
                 {
                     var loaded = JsonConvert.DeserializeObject<AppSettings>(File.ReadAllText(FilePath));
-                    if (loaded != null) Current = loaded;
+                    if (loaded != null) { Current = loaded; beforeXenia = loaded.XeniaPath; beforeXemu = loaded.XemuPath; }
                 }
                 else
                 {
                     MigrateLegacy();
-                    Save();
                 }
             }
             catch
@@ -237,6 +252,7 @@ namespace X360GameHack.Core.Services
                 Current = new AppSettings();
             }
             Normalize(Current);
+            if (!hadFile || Current.XeniaPath != beforeXenia || Current.XemuPath != beforeXemu) Save();
         }
 
         /// <summary>Repairs anything missing or unsafe after loading or importing.</summary>
@@ -247,6 +263,8 @@ namespace X360GameHack.Core.Services
             if (s.BulkCustomCommand == "-r a -m r") s.BulkCustomCommand = "-r mrbdiyvklc -m r";
             if (s.FtpProfiles == null) s.FtpProfiles = new List<FtpProfile>();
             if (s.RecentFiles == null) s.RecentFiles = new List<string>();
+            if (s.SavedResignIds == null) s.SavedResignIds = new List<IdChoice>();
+            s.LanguageCode = UiLanguage.CodeAt(UiLanguage.IndexOf(s.LanguageCode));
             if (s.FtpProfiles.Count == 0) s.FtpProfiles.Add(new FtpProfile());
             if (s.FtpProfiles.Count > 50) s.FtpProfiles = s.FtpProfiles.Take(50).ToList();
             if (s.RecentFiles.Count > 12) s.RecentFiles = s.RecentFiles.Take(12).ToList();
@@ -259,6 +277,10 @@ namespace X360GameHack.Core.Services
             s.PkgCustomCommand = s.PkgCustomCommand ?? "";
             s.KeyVaultPath = s.KeyVaultPath ?? "";
             s.CustomThemes = SanitizeThemes(s.CustomThemes);
+            if ((string.IsNullOrWhiteSpace(s.XeniaPath) || !File.Exists(s.XeniaPath.Trim())) && File.Exists(Tools.BundledXenia))
+                s.XeniaPath = Tools.BundledXenia;
+            if ((string.IsNullOrWhiteSpace(s.XemuPath) || !File.Exists(s.XemuPath.Trim())) && File.Exists(Tools.BundledXemu))
+                s.XemuPath = Tools.BundledXemu;
             var previous = Current;
             Current = s;   // theme lookup below reads Current
             if (ThemePalette.Find(s.ThemeName) == null) s.ThemeName = ThemePalette.DefaultName;
@@ -272,6 +294,7 @@ namespace X360GameHack.Core.Services
             if (jo["FtpProfiles"] is Newtonsoft.Json.Linq.JArray profiles)
                 foreach (var p in profiles.OfType<Newtonsoft.Json.Linq.JObject>()) p.Remove("PasswordProtected");
             jo.Remove("RecentFiles");
+            jo.Remove("SavedResignIds");
             jo.Remove("KeyVaultPath");
             return jo.ToString(Formatting.Indented);
         }
@@ -293,6 +316,7 @@ namespace X360GameHack.Core.Services
             catch (JsonException) { throw new FormatException("Not a settings file (invalid JSON)."); }
             if (s == null) throw new FormatException("Not a settings file.");
             s.RecentFiles = Current.RecentFiles;
+            s.SavedResignIds = Current.SavedResignIds;
             s.KeyVaultPath = Current.KeyVaultPath;   // an imported file never decides which keyvault is used
             Normalize(s);
             Current = s;
@@ -301,7 +325,11 @@ namespace X360GameHack.Core.Services
 
         public static void ResetToDefaults()
         {
-            var s = new AppSettings { RecentFiles = Current.RecentFiles, FtpProfiles = Current.FtpProfiles, KeyVaultPath = Current.KeyVaultPath };
+            var s = new AppSettings
+            {
+                RecentFiles = Current.RecentFiles, FtpProfiles = Current.FtpProfiles,
+                KeyVaultPath = Current.KeyVaultPath, SavedResignIds = Current.SavedResignIds
+            };
             Normalize(s);
             Current = s;
             Save();

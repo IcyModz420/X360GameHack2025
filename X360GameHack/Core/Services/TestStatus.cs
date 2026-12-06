@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -38,7 +38,13 @@ namespace X360GameHack.Core.Services
 
         public static readonly Proof[] Proofs =
         {
+            P("XH2", "VerifyUi", false, "2026-12-03: XEX Tool > Header details showed the real Black Ops II Xbox 360 executable's Title ID and all 19 optional headers. The independent xextool listing confirmed its Title ID, Media ID, version, entry point and region."),
+            P("XQ", "VerifyUi", false, "2026-12-03: xemu > Setup > Browse Xbox disk opened the official xemu QCOW2 image in Drive Explorer and all five FATX partitions were identified. The CLI extracted its 172,032-byte dashboard XBE and reopened the executable."),
+            P("IB", "VerifyUi", false, "2026-12-03: Xbox ISOs > Image browser deleted a selected file from a new copy and verified the retained file and source bytes. Convert 360 Game turned a folder containing a stock Xbox 360 XEX into an ISO and the XEX bytes matched."),
+            P("BIK", "VerifyDriveBink", false, "2026-12-03: Play Bink video in Drive Explorer copied a real World at War video from the Xbox 360 drive image. The copy matched the extracted source byte for byte and VLC decoded its audio and first video frame."),
+            P("DFF", "VerifyDriveFF", false, "2026-12-03: Drive Explorer described a real World at War fastfile and opened it through the CoD FastFiles context action. The temporary copy was byte-identical and the editor displayed 108 raw files."),
             P("XI",   "UiXexIso",        false, "2026-11-18, release build: every XEX Tool and Xbox ISOs button pressed in the real window on copies; each result compared byte for byte with xextool / extract-xiso run separately and with xextool's own report (360 checks, all passed)."),
+            P("XIC",  "VerifyIsoAndDvd", false, "2026-12-03: Create image built an original Xbox and an Xbox 360 XISO from folders. An independent extract-xiso run recovered each stock executable and each nested fixture file byte for byte."),
             P("D1",   "UiDrive",         false, "2026-11-18, release build: a real profile shown correctly (gamertag, Xbox LIVE state, gamerscore, games, achievements), read back from the file."),
             P("D2",   "UiDrive2",        false, "2026-11-18, release build: the avatar award lists of a real profile shown correctly."),
             P("D3",   "UiDrive3",        false, "2026-11-18, release build: Extract all (every file byte for byte), View GPD and every GPD viewer tab on real profiles."),
@@ -120,17 +126,21 @@ namespace X360GameHack.Core.Services
             P("HT",   "UiHomeTiles",     false, "2026-11-25, debug build, in the real window: every Home tile opens its page - Bulk extract ISOs, Neighborhood, Peek Poker, Install to USB / console, Xbox hard drives (Drive Explorer), Original Xbox games (Original Xbox (OG)), FTP, Q & A; the drop box names Xbox drive images and is tall enough for all its lines (also when a narrow window wraps them), and a drive image handed over the way the drop box hands it opens in Drive Explorer with all its partitions on the Partitions tab; in the side menu the red BRICKS POSSIBLE pill sits on Flash Dumps only (15 checks)."),
             P("DU",   "the user, by hand + the drive suites", false, "2026-11-25/26, the user himself in the installed program with his own real drives (original Xbox WDC 1 TB and Xbox 360): opened them, read their files, dragged files out to Windows and copied files onto the drive with changes allowed - his verdict: everything works. Behind it: the drive suites in the real window on drive images (UiDrive, UiDriveFind, UiDriveMenu, UiDragOut, UiPartitions, UiOgSaves, UiOgNames, UiXemuPlay, UiMakeDrive, FreeCountTests) and the write / undo runs on both real drives through the same Disk Reader (DiskRun). Making a drive (formatting) has only ever been run on image files."),
             P("OS",   "UiModsDrive + mod-sign", false, "2026-11-25, debug build: owner-only mods. The owner's signing key was made on the owner's PC (DPAPI, never printed); cli mod-sign signed the 14 real mod packs (+72-byte signature, .bak kept) and says so when a pack is already signed; Node's own crypto on the licence admin side verifies the same signatures (publish / add-pack refuse an unsigned pack). In the real window: the mods folder held the signed WaW pack, an unsigned copy and a signed copy changed by one byte - only the signed one is a mod, the other two are refused and cannot be activated (nothing sent to the server); Mod Maker / mod-build sign what they make; with the key taken away nothing is built and the Mods page has no Mod Maker tab. All mods read the public catalog from the real licence Worker code running locally (wrangler dev, its test database): 14 mods, 176 options, statuses, details, the Get a licence link; the catalog and its saved copy hold names and descriptions only (checked for steps / inputs / ops / ddl / keys / addresses). Drive Explorer's grouped bar (10% of the page): Drive tools folds out and back, the 6 change buttons show only while changes are allowed, all 21 actions present. 24 checks. Not yet against the live server (not deployed)."),
+            P("XR",   "VerifyXexRegion", false, "2026-12-06: XexFile.PatchRegion patched a copy of a real Xbox 360 executable (dash.xex) across NTSC-U (0x000000FF), PAL (0x00FF0000), NTSC-J (0x00000100), and Region Free (0xFFFFFFFF). HeaderDigestValid returned True and xextool -x r independently confirmed each GameRegions XML."),
         };
 
         public static readonly Entry[] Tested =
         {
             // ---- XEX Tool (output byte-identical to xextool; the Title ID / Media ID setter is our own edit -> BETA)
+            T("XEX Tool", "Patch", "Executable", "Header details", "XH2"),
             T("XEX Tool", "Patch", "Executable", "*", "XI"),
             T("XEX Tool", "Patch", "One-click patches", "*", "XI"),
             T("XEX Tool", "Patch", "Custom patch builder", "*", "XI"),
             T("XEX Tool", "Encryption & IDs", "Encryption & compression", "*", "XI"),
             T("XEX Tool", "Encryption & IDs", "Title ID & Media ID", "Set", "XI", "X3"),     // both Set buttons (Title ID and Media ID)
-            T("Xbox ISOs", "This image", "Test a mod: swap files inside the image", "Swap files from a folder...", "SW"),
+            T("XEX Tool", "Encryption & IDs", "Region & Title Update region", "Patch region", "XR"),
+            T("XEX Tool", "Encryption & IDs", "Region & Title Update region", "Make Region Free", "XR"),
+            T("Xbox ISOs", "Image browser", "Browse contents", "Swap files from a folder...", "SW"),
             T("XEX Tool", "Advanced", "Bad Update / Bad Avatar", "Patch this XEX for Bad Update / Bad Avatar", "XI"),
             T("XEX Tool", "Advanced", "Bad Update / Bad Avatar", "Many discs at once", "XI"),
             T("XEX Tool", "Advanced", "Bad Update / Bad Avatar", "Unlock DLC", "XI"),
@@ -181,28 +191,30 @@ namespace X360GameHack.Core.Services
             T("X360Packages", "Advanced", "Custom X360PkgTool command", "Save as default", "PK"),
 
             // ---- Xbox ISOs (Games on Demand packages were never started on a console -> BETA)
-            T("Xbox ISOs", "This image", "This disc image", "", "XI"),
-            T("Xbox ISOs", "This image", "This disc image", "Extract...", "XI"),
-            T("Xbox ISOs", "This image", "This disc image", "Add to bulk list", "XI"),
-            T("Xbox ISOs", "This image", "This disc image", "Optimize / rewrite...", "XI"),
-            T("Xbox ISOs", "This image", "This disc image", "Play in Xenia", "EM"),
-            T("Xbox ISOs", "This image", "Test a mod: swap files inside the image", "Swap the selected file...", "XI", "EM"),
-            T("Xbox ISOs", "This image", "Test a mod: swap files inside the image", "Play the new image in Xenia", "EM"),
+            T("Xbox ISOs", "Image browser", "This disc image", "", "XI"),
+            T("Xbox ISOs", "Image browser", "This disc image", "Extract...", "XI"),
+            T("Xbox ISOs", "Image browser", "This disc image", "Add to bulk list", "XI"),
+            T("Xbox ISOs", "Image browser", "This disc image", "Optimize / rewrite...", "XI"),
+            T("Xbox ISOs", "Image browser", "This disc image", "Play in Xenia", "EM"),
+            T("Xbox ISOs", "Image browser", "Browse contents", "Replace in a new copy...", "XI", "EM"),
+            T("Xbox ISOs", "Image browser", "Browse contents", "Play the new image in Xenia", "EM"),
             // Games on Demand both ways (built in; ISO2God / god2iso parity) - "Launch package" on a console and devkit use stay BETA
-            T("Xbox ISOs", "This image", "This disc image", "Convert to Games on Demand", "UC", "UG", "XG"),
-            T("Xbox ISOs", "Convert", "Convert games", "", "UC", "CV"),
-            T("Xbox ISOs", "Convert", "Convert games", "Add images", "UC"),
-            T("Xbox ISOs", "Convert", "Convert games", "Add packages", "UC"),
-            T("Xbox ISOs", "Convert", "Convert games", "Add game folders", "UC"),
-            T("Xbox ISOs", "Convert", "Convert games", "Edit", "UC"),
-            T("Xbox ISOs", "Convert", "Convert games", "Clear finished", "UC"),
-            T("Xbox ISOs", "Convert", "Convert games", "Convert all", "UC", "CV", "GP", "GT", "XG"),
-            T("Xbox ISOs", "This image", "Browse contents", "*", "XI", "UC"),
+            T("Xbox ISOs", "Image browser", "This disc image", "Convert to Games on Demand", "UC", "UG", "XG"),
+            T("Convert 360 Game", "Convert", "Convert games", "", "UC", "CV"),
+            T("Convert 360 Game", "Convert", "Convert games", "Add images", "UC"),
+            T("Convert 360 Game", "Convert", "Convert games", "Add packages", "UC"),
+            T("Convert 360 Game", "Convert", "Convert games", "Add game folders", "UC"),
+            T("Convert 360 Game", "Convert", "Convert games", "Edit", "UC"),
+            T("Convert 360 Game", "Convert", "Convert games", "Clear finished", "UC"),
+            T("Convert 360 Game", "Convert", "Convert games", "Convert all", "IB", "UC", "CV", "GP", "GT", "XG"),
+            T("Xbox ISOs", "Image browser", "Browse contents", "Delete from a new copy...", "IB"),
+            T("Xbox ISOs", "Image browser", "Browse contents", "*", "XI", "UC"),
             T("Xbox ISOs", "Bulk extract", "*", "*", "XI"),
-            T("Xbox ISOs", "Create & convert", "Create XISO from folder", "*", "XI"),
-            T("Xbox ISOs", "Create & convert", "Third-party tools", "ISO2GOD", "XI"),
-            T("Xbox ISOs", "Create & convert", "Third-party tools", "Xbox Backup Creator", "XI"),
-            T("Xbox ISOs", "Create & convert", "Third-party tools", "abgx360 GUI (original)", "XI"),
+            T("Xbox ISOs", "Create image", "Create XISO from folder", "Choose folder...", "XI", "XIC"),
+            T("Xbox ISOs", "Third-party tools", "Third-party tools", "ISO2GOD", "XI"),
+            T("Xbox ISOs", "Third-party tools", "Third-party tools", "Xbox Backup Creator", "XI"),
+            T("Xbox ISOs", "Third-party tools", "Third-party tools", "abgx360 GUI (original)", "XI"),
+            T("xemu", "Setup", "System files", "Browse Xbox disk...", "XQ"),
             T("Xbox ISOs", "abgx360", "abgx360 - verify and fix disc images", "", "UC", "AB"),
             T("Xbox ISOs", "abgx360", "abgx360 - verify and fix disc images", "Verify only (changes nothing)", "UC", "AB"),
             T("Xbox ISOs", "abgx360", "abgx360 - verify and fix disc images", "Save the report...", "UC"),
@@ -216,15 +228,12 @@ namespace X360GameHack.Core.Services
             T("Saves", "Rehash & resign", "Rehash & resign", "From a save or profile...", "SV"),
             T("Saves", "Rehash & resign", "Pick the IDs", "", "IP"),
             T("Saves", "Rehash & resign", "Pick the IDs", "Find my profiles", "IP"),
-            T("Saves", "Rehash & resign", "Pick the IDs", "A USB stick or folder...", "IP"),
             T("Saves", "Rehash & resign", "Pick the IDs", "Use these IDs", "IP"),
             T("Profiles", "Rehash & resign", "Pick the IDs", "", "IP"),
             T("Profiles", "Rehash & resign", "Pick the IDs", "Find my profiles", "IP"),
-            T("Profiles", "Rehash & resign", "Pick the IDs", "A USB stick or folder...", "IP"),
             T("Profiles", "Rehash & resign", "Pick the IDs", "Use these IDs", "IP"),
             T("X360Packages", "Rehash & resign", "Pick the IDs", "", "IP"),
             T("X360Packages", "Rehash & resign", "Pick the IDs", "Find my profiles", "IP"),
-            T("X360Packages", "Rehash & resign", "Pick the IDs", "A USB stick or folder...", "IP"),
             T("X360Packages", "Rehash & resign", "Pick the IDs", "Use these IDs", "IP"),
             T("Saves", "Save", "Save game", "", "SV"),
             T("Saves", "Save", "Save game", "Refresh", "SV"),
@@ -241,13 +250,13 @@ namespace X360GameHack.Core.Services
             T("Saves", "Browse saves", "", "Download...", "SV"),
             T("Saves", "Browse saves", "", "Replace with...", "SV", "LV"),
             T("Saves", "Browse saves", "", "Delete", "SV", "LV"),
-            T("Saves", "GPD viewer > Achievements", "Achievements", "", "D3"),
-            T("Saves", "GPD viewer > Avatar awards", "Avatar awards", "", "D3"),
-            T("Saves", "GPD viewer > Settings", "Settings", "", "D3"),
-            T("Saves", "GPD viewer > Games", "Games", "", "D3"),
-            T("Saves", "GPD viewer > Pictures", "Pictures", "", "D3"),
-            T("Saves", "GPD viewer > Strings", "Strings", "", "D3"),
-            T("Saves", "GPD viewer > Sync", "Sync", "", "D3"),
+            T("Profiles", "GPD viewer > Achievements", "Achievements", "", "D3"),
+            T("Profiles", "GPD viewer > Avatar awards", "Avatar awards", "", "D3"),
+            T("Profiles", "GPD viewer > Settings", "Settings", "", "D3"),
+            T("Profiles", "GPD viewer > Games", "Games", "", "D3"),
+            T("Profiles", "GPD viewer > Pictures", "Pictures", "", "D3"),
+            T("Profiles", "GPD viewer > Strings", "Strings", "", "D3"),
+            T("Profiles", "GPD viewer > Sync", "Sync", "", "D3"),
 
             // ---- Profiles (viewing only: no edited profile has been signed in on a console yet -> every edit is BETA)
             T("Profiles", "Overview", "Account", "", "D1"),
@@ -271,7 +280,7 @@ namespace X360GameHack.Core.Services
             T("Saves", "Save", "Names", "Apply names", "SE"),
             T("X360Packages", "Contents", "Contents", "Verify integrity", "MI", "CL"),
             T("X360Packages", "Rehash & resign", "Rehash & resign", "From a save or profile...", "MI"),
-            T("Saves", "GPD viewer > Pictures", "Pictures", "Export pictures...", "MI", "CL"),
+            T("Profiles", "GPD viewer > Pictures", "Pictures", "Export pictures...", "MI", "CL"),
             T("Saves", "Create a save", "What it is", "Copy details from a package...", "MI"),
             T("Saves", "Create a save", "Who it belongs to", "From a save or profile...", "MI"),
             T("Saves", "Create a save", "Files", "Add files", "MI"),
@@ -291,6 +300,8 @@ namespace X360GameHack.Core.Services
             // ---- Drive Explorer: the Partitions tab (read only; checked on the user's real original Xbox drive). Everything else stays
             // BETA for now - writes were only checked by our own engine, and no real Xbox 360 drive reference
             T("Drive Explorer", "Partitions", "", "", "PT"),
+            T("Drive Explorer", "Files", "", "Play Bink video", "BIK"),
+            T("Drive Explorer", "Files", "", "Open in CoD FastFiles", "DFF"),
             T("Drive Explorer", "*", "*", "*", "DU"),            // the user's call 2026-11-26: "safe to remove all the beta tags on storage"
 
             // ---- Neighborhood
@@ -353,19 +364,19 @@ namespace X360GameHack.Core.Services
             T("Console", "Notify & Sensors", "Ring of light", "*", "LR"),
 
             // ---- Peek Poker
-            T("Peek Poker", "", "", "Connect", "LC"),
-            T("Peek Poker", "", "", "Disconnect", "LC"),
-            T("Peek Poker", "", "", "Discover", "LV"),
-            T("Peek Poker", "", "Where", "", "LC", "D6"),                           // the Xenia choice is labelled
-            T("Peek Poker", "Memory view", "Memory view", "Peek", "LC", "EM", "LPK"),
-            T("Peek Poker", "Memory view", "Memory view", "Poke changes", "EM", "LPK"),
-            T("Peek Poker", "Memory view", "Memory view", "Dump to file...", "EM", "LPK"),
-            T("Peek Poker", "Values & trainer", "Read / write a value", "Read", "LC", "LC2", "EM", "LPK"),
-            T("Peek Poker", "Values & trainer", "Read / write a value", "Write", "LC2", "EM", "LPK"),     // every type checked byte for byte in Xenia's memory and on the console
-            T("Peek Poker", "Values & trainer", "Read / write a value", "Add to trainer", "LC2", "EM"),
-            T("Peek Poker", "Values & trainer", "Trainer / freeze list", "*", "LC2", "EM"),
-            T("Peek Poker", "Search & regions", "Memory search", "*", "LC", "EM"),
-            T("Peek Poker", "Search & regions", "Committed memory regions", "*", "LC", "EM"),
+            T("Cheat Engine", "", "", "Connect", "LC"),
+            T("Cheat Engine", "", "", "Disconnect", "LC"),
+            T("Cheat Engine", "", "", "Discover", "LV"),
+            T("Cheat Engine", "", "Where", "", "LC", "D6"),                           // the Xenia choice is labelled
+            T("Cheat Engine", "Memory view", "Memory view", "Peek", "LC", "EM", "LPK"),
+            T("Cheat Engine", "Memory view", "Memory view", "Poke changes", "EM", "LPK"),
+            T("Cheat Engine", "Memory view", "Memory view", "Dump to file...", "EM", "LPK"),
+            T("Cheat Engine", "Values & trainer", "Read / write a value", "Read", "LC", "LC2", "EM", "LPK"),
+            T("Cheat Engine", "Values & trainer", "Read / write a value", "Write", "LC2", "EM", "LPK"),     // every type checked byte for byte in Xenia's memory and on the console
+            T("Cheat Engine", "Values & trainer", "Read / write a value", "Add to trainer", "LC2", "EM"),
+            T("Cheat Engine", "Values & trainer", "Trainer / freeze list", "*", "LC2", "EM"),
+            T("Cheat Engine", "Search & regions", "Memory search", "*", "LC", "EM"),
+            T("Cheat Engine", "Search & regions", "Committed memory regions", "*", "LC", "EM"),
 
             // ---- Xenia (was the Emulators page until 2026-11-24; the Games tab and Install a save are new -> BETA until proven.
             //      xemu could not be run here; the Controllers card was only tried with an Xbox controller -> BETA)
@@ -477,12 +488,10 @@ namespace X360GameHack.Core.Services
 
             // ---- Mods (applying a mod and unlocking with a real licence were never done through these buttons -> BETA)
             T("Mods", "Game mods", "Game", "", "MD"),
-            T("Mods", "Game mods", "1.  Group", "", "MD"),
-            T("Mods", "Game mods", "2.  Option", "", "MD"),
+            T("Mods", "Game mods", "Options", "", "MD"),
             T("Mods", "My mod files", "Your mods", "", "MD"),
-            T("Mods", "Game mods", "3.  Set and apply", "", "MO"),
-            T("Mods", "Game mods", "3.  Set and apply", "Apply", "MO"),
-            T("Mods", "Game mods", "3.  Set and apply", "Turn off", "MO"),
+            T("Mods", "Game mods", "Selected option", "Apply", "MO"),
+            T("Mods", "Game mods", "Selected option", "Turn off", "MO"),
             T("Mods", "My mod files", "Your mods", "Lock selected", "MO"),
             T("Mods", "My mod files", "Your mods", "Refresh", "MO"),
             T("Mods", "My mod files", "Your mods", "Open mods folder", "MO"),
@@ -503,7 +512,7 @@ namespace X360GameHack.Core.Services
             // ---- Home
             T("Home", "", "Bulk extract ISOs", "", "PC1"),
             T("Home", "", "Neighborhood", "", "PC1"),
-            T("Home", "", "Peek Poker", "", "PC1"),
+            T("Home", "", "Cheat Engine", "", "PC1"),
             T("Home", "", "Install to USB / console", "", "PC1"),
             T("Home", "", "FTP", "", "PC1"),
             T("Home", "", "Q & A", "", "PC1"),
@@ -651,34 +660,61 @@ namespace X360GameHack.Core.Services
         {
             C("Console", "Console", "Power & system", "Turn_Off_Console"),
             C("Xbox ISOs", "Bulk extract", "Bulk extract + patch", "Install content packages found on the discs to the USB drive"),
-            C("Xbox ISOs", "Convert", "Convert games", "Stealth-patch each new image with abgx360"),
-            C("Xbox ISOs", "Convert", "Convert games", "Devkit"),
-            C("Xbox ISOs", "Convert", "Convert games", "USB drive"),
-            C("Xbox ISOs", "Convert", "Convert games", "Console (XBDM)"),
-            C("Xbox ISOs", "Convert", "Convert games", "Console (FTP)"),
-            C("Xbox ISOs", "Convert", "Convert games", "Like Microsoft"),
-            C("Xbox ISOs", "Convert", "Convert games", "Every sector in place"),
+            C("Xbox ISOs", "abgx360", "abgx360 - verify and fix disc images", "A DVD drive"),
+            C("Convert 360 Game", "Convert", "Convert games", "Stealth-patch each new image with abgx360"),
+            C("Convert 360 Game", "Convert", "Convert games", "Devkit"),
+            C("Convert 360 Game", "Convert", "Convert games", "USB drive"),
+            C("Convert 360 Game", "Convert", "Convert games", "Console (XBDM)"),
+            C("Convert 360 Game", "Convert", "Convert games", "Console (FTP)"),
+            C("Convert 360 Game", "Convert", "Convert games", "Like Microsoft"),
+            C("Convert 360 Game", "Convert", "Convert games", "Every sector in place"),
             C("X360Packages", "Edit", "Signing & license flags", "CON"),
             C("Settings", "General", "Startup", "Ask me to install new versions"),
+            C("Cheat Engine", "Search & regions", "Memory search", "Changed"),
+            C("Cheat Engine", "Search & regions", "Memory search", "Unchanged"),
         };
+
+        private const string UsbProfileNote = "a Content-folder backup passed the window test (IP). The legacy USB path read a real profile from a segmented fixture without changing its bytes. An older console-formatted USB stick still needs verification.";
 
         /// <summary>What is known about a BETA item that was partly tried (shown in its tooltip and in TESTING.md).</summary>
         public static readonly Dictionary<string, string> Notes = new Dictionary<string, string>
         {
+            [K("XEX Tool", "Encryption & IDs", "Region & Title Update region", "Match Title Update...")] = "not run against a real cross-region .xexp Title Update delta yet.",
+            [K("Console", "Modules & commands", "Loaded modules", "Load")] = "calls XexLoadImage over JRPC2/XRPC/XDRPC; not run on a live console yet.",
+            [K("Console", "Modules & commands", "Loaded modules", "Unload selected")] = "resolves the kernel module handle and calls XexUnloadImage over JRPC2/XRPC/XDRPC; not run on a live console yet.",
+            [K("Drive Explorer", "", "", "OGX HDD lock / key...")] = "computes the 32-byte HMAC-SHA1 ATA password from the 16-byte HDD key, model, and serial; not yet used to lock a physical drive in a retail Original Xbox.",
+            [K("xemu", "Profiles", "Original Xbox profiles", "Browse Xbox profiles...")] = "the window listed two synthetic account slots and skipped malformed ones. The xemu reference image returned zero profiles. A real drive with an original Xbox profile still needs verification.",
+            [K("Saves", "Rehash & resign", "Pick the IDs", "A USB stick or folder...")] = UsbProfileNote,
+            [K("Profiles", "Rehash & resign", "Pick the IDs", "A USB stick or folder...")] = UsbProfileNote,
+            [K("X360Packages", "Rehash & resign", "Pick the IDs", "A USB stick or folder...")] = UsbProfileNote,
+            [K("CoD FastFiles", "", "Files in this fastfile", "Save")] = "the window saved an edited World at War raw file and kept a byte-identical backup. Cancelling a switch kept the unsaved edit. In-game loading is still pending.",
+            [K("CoD FastFiles", "", "Files in this fastfile", "Patch CoD XEX for RGH...")] = "identifies CoD default.xex / default_mp.xex files and unlocks them for RGH via xextool (-r mrbdiyvklc -m r); game/TU-specific RSA fastfile bypasses are not bundled without verified binaries.",
+            [K("Saves", "Contents", "Contents", "Edit in hex...")] = "the window edited one byte in an STFS save, preserved the other bytes and kept the original backup. A game still needs to load an edited save.",
+            [K("X360Packages", "Dashboard theme", "Wallpapers", "Save theme copy...")] = "the window listed both wallpapers in a test theme and saved a renamed copy. Wallpaper replacement and STFS integrity were checked separately. The dashboard has yet to load the result.",
+            [K("Profiles", "Gamercard", "Gamer picture", "Change picture...")] = "on a copy of a real profile, both picture sizes survived reopening and its STFS tree verified. A console has yet to display the edited picture.",
+            [K("CoD Asset Packs", "", "", "Extract decoded...")] = "standalone Ghosts and Black Ops II XMem and all 27 textures in a Modern Warfare 3 PAK matched the Xbox 360 SDK. All 2,295 textures in a Modern Warfare 2 PAK matched Python zlib.",
+            [K("CoD Asset Packs", "", "", "Replace in copy...")] = "a real Ghosts sound pack round-tripped byte for byte, and a modified copy preserved every byte outside the selected sound. A game has yet to load a changed pack.",
+            [K("CoD Asset Packs", "", "", "Replace decoded texture...")] = "a Black Ops II Xbox 360 IPAK reopened with the edited texture and preserved the other entries. Edited Ghosts, Modern Warfare 2, and Modern Warfare 3 textures matched reference decoders at their original offsets. In-game loading is pending.",
+            [K("CoD Asset Packs", "", "", "Extract all...")] = "the window extracted all four XMA2/WAVE entries from a real Xbox 360 Ghosts pack byte for byte. Bulk texture decoding still needs a reference comparison.",
             [K("Drive Explorer", "", "", "Make Xbox drive...")] = "drives made on image files read back exactly as each console lays out its own (FMT) - original Xbox in every layout XBpartitioner makes, Xbox 360 equal to a real console-made drive; the Disk Reader's format mode is proven over a real pipe on images, with undo. No drive made here has been used in a console or emulator yet, and it has never been run on a real drive.",
+            [K("Drive Explorer", "", "", "Mount in Windows")] = "the filesystem callbacks returned the exact source bytes on a real Xbox 360 image. The window reported the missing WinFsp driver and kept the image open. A live drive-letter mount is pending.",
+            [K("Drive Explorer", "", "", "Unmount Windows drive")] = "removing a live Windows drive letter still needs verification with WinFsp installed.",
             [K("Settings", "General", "Startup", "Ask me to install new versions")] = "the whole ask-check-install path works against a loopback stand-in (UP2); no real release has gone through the real update server and GitHub yet.",
+            [K("Flash Dumps", "Overview", "Kernel and hypervisor", "Extract base kernel and hypervisor...")] = "the base export matched Windows cabinet decompression on 55 real dumps, and the WinForms button and CLI exported both files. Devkit SE stages still need verification.",
+            [K("Flash Dumps", "Overview", "Kernel and hypervisor", "Extract dashboard kernel and hypervisor...")] = "63 real patch slots matched independent libmspack reconstruction and their stored SHA-1. Some older slots failed validation, and devkit SG stages still need verification.",
             [K("Flash Dumps", "Files", "Swap boot animation", "Swap boot animation...")] = "the new flash dump is proven on the PC: replacing bootanim.xex with its own bytes gives a byte-identical dump, and a changed one reads back through our reader and J-Runner's on all 62 flash dumps with every other file and the EDC intact (NW, 1,460 checks). No console has booted one yet - flashing a NAND can brick a console.",
             [K("Flash Dumps", "Files", "Swap boot animation", "Replace selected file...")] = "the same flash-file-system write as Swap boot animation, proven on the PC (NW); not booted on a console. A file larger than the one in the dump is refused.",
             [K("Flash Dumps", "Keyvault", "Swap keyvault", "Swap keyvault...")] = "the new flash dump is proven on the PC: replacing the keyvault with its own bytes gives a byte-identical dump, a swapped keyvault reads back as stored (and the matching CPU key unlocks it) with every file and the EDC intact (NW). No console has booted one yet - flashing a NAND can brick a console.",
-            [K("Xbox ISOs", "This image", "This disc image", "Convert to Games on Demand")] = "the package plays in Xenia and turns back into a disc image with every file identical; never started on a console.",
+            [K("Xbox ISOs", "Image browser", "This disc image", "Convert to Games on Demand")] = "the package plays in Xenia and turns back into a disc image with every file identical; never started on a console.",
+            [K("Xbox ISOs", "abgx360", "abgx360 - verify and fix disc images", "A DVD drive")] = "the window offers verification only, and the command uses abgx360's documented DVD drive option with writes disabled. No compatible drive was available for a real disc test.",
             [K("Xbox ISOs", "abgx360", "abgx360 - verify and fix disc images", "Verify + AutoFix")] = "the same run in the program as Verify only (proven, UC / AB) with AutoFix level 3 (--af3); no complete disc image was at hand to fix.",
             [K("Xbox ISOs", "abgx360", "abgx360 - verify and fix disc images", "Run with these options")] = "the same run as Verify only with the card's options; every option it can give is one abgx360 1.0.7 reads (AB). Not pressed in a test.",
             [K("Xbox ISOs", "abgx360", "abgx360 - verify and fix disc images", "Set up abgx360")] = "with abgx360 installed it writes Hadzz's fix file and copies the video files - proven in a sandbox (UC, AB), and abgx360 reads the file. Running Hadzz's installer when abgx360 is missing was not tried: it was already installed here.",
             [K("Xbox ISOs", "abgx360", "abgx360 - verify and fix disc images", "Stop")] = "the runner it uses ends abgx360 at once (AB); the button itself was not pressed.",
-            [K("Xbox ISOs", "Convert", "Convert games", "Stealth-patch each new image with abgx360")] = "on every made-here image tried (repacked, folder-built, from packages; a Games on Demand edition of Crysis) it left the image as it was and said why (not a complete game partition / an XEX no disc has) - abgx360 itself confirmed those reasons. A complete disc game partition with its disc XEX, the one case abgx360 can stealth patch, was not at hand.",
-            [K("Xbox ISOs", "Convert", "Convert games", "Devkit")] = "proven through the command line (CV: every root XEX exactly what xextool -m d makes, the package unlocked for a devkit) and by the earlier ISO → GOD tab (UG); not chosen in this tab in a test.",
-            [K("Xbox ISOs", "Convert", "Convert games", "USB drive")] = "the same install step the earlier ISO → GOD tab used (UG: copied byte for byte into <USB>\\Content\\0000000000000000); not chosen in this tab in a test.",
-            [K("Xbox ISOs", "Convert", "Convert games", "Every sector in place")] = "proven through the command line (CV, layout=exact) and god2iso parity (GP); not chosen in this tab in a test.",
+            [K("Convert 360 Game", "Convert", "Convert games", "Stealth-patch each new image with abgx360")] = "on every made-here image tried (repacked, folder-built, from packages; a Games on Demand edition of Crysis) it left the image as it was and said why (not a complete game partition / an XEX no disc has) - abgx360 itself confirmed those reasons. A complete disc game partition with its disc XEX, the one case abgx360 can stealth patch, was not at hand.",
+            [K("Convert 360 Game", "Convert", "Convert games", "Devkit")] = "proven through the command line (CV: every root XEX exactly what xextool -m d makes, the package unlocked for a devkit) and by the earlier ISO → GOD tab (UG); not chosen in this tab in a test.",
+            [K("Convert 360 Game", "Convert", "Convert games", "USB drive")] = "the same install step the earlier ISO → GOD tab used (UG: copied byte for byte into <USB>\\Content\\0000000000000000); not chosen in this tab in a test.",
+            [K("Convert 360 Game", "Convert", "Convert games", "Every sector in place")] = "proven through the command line (CV, layout=exact) and god2iso parity (GP); not chosen in this tab in a test.",
             [K("Saves", "Game editor", "Game values", "Write into the save")] = "written, checked, and put back on the console - but the game has not loaded the edited save yet.",
             [K("Saves", "Rehash & resign", "Rehash & resign", "Rehash & resign")] = "every hash checked afterwards; no console has loaded a save it changed yet.",
             [K("Saves", "Create a save", "Files", "Create package...")] = "the package passes every check; no console or game has loaded one yet.",
@@ -747,6 +783,14 @@ namespace X360GameHack.Core.Services
         public static string NoteFor(string page, string tab, string card, string button) =>
             Notes.TryGetValue(K(page, tab, card, button), out string n) ? n : null;
 
+        // These features were added after the Drive Explorer wildcard proof.
+        private static readonly HashSet<string> PendingActions = new HashSet<string>(StringComparer.Ordinal)
+        {
+            K("Drive Explorer", "", "", "Mount in Windows"),
+            K("Drive Explorer", "", "", "Open mounted drive"),
+            K("Drive Explorer", "", "", "Unmount Windows drive")
+        };
+
         private static string K(string page, string tab, string card, string button) => page + "|" + tab + "|" + card + "|" + button;
         private static Entry C(string page, string tab, string card, string choice) => new Entry { Page = page, Tab = tab, Card = card, Button = choice, Proofs = new string[0] };
 
@@ -768,7 +812,8 @@ namespace X360GameHack.Core.Services
 
         /// <summary>The entry that covers this button (or this card's own content when <paramref name="button"/> is ""), else null.</summary>
         public static Entry Find(string page, string tab, string card, string button) =>
-            Tested.FirstOrDefault(e => e.Page == page && Same(e.Tab, tab) && Same(e.Card, card) && Same(e.Button, button));
+            PendingActions.Contains(K(page, tab, card, button)) ? null :
+                Tested.FirstOrDefault(e => e.Page == page && Same(e.Tab, tab) && Same(e.Card, card) && Same(e.Button, button));
 
         /// <summary>True when something on this page (inside this tab, inside this card) has been tested.</summary>
         public static bool AnyTested(string page, string tab = null, string card = null) =>

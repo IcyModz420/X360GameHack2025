@@ -38,6 +38,25 @@ namespace X360GameHack.UI
                 Dlg.Info("Theme", "Wait for the running task to finish (see the status bar), then apply the theme.");
                 return false;
             }
+            RebuildWindow(palette);
+            Log.Success("Theme applied: " + palette.Name);
+            return true;
+        }
+
+        internal void ApplyLanguage(string languageCode)
+        {
+            if (Status.IsBusy)
+            {
+                Dlg.Info("Language", "Wait for the running task to finish, then change the language.");
+                return;
+            }
+            AppSettings.Current.LanguageCode = languageCode;
+            AppSettings.Save();
+            RebuildWindow(ThemePalette.Active());
+        }
+
+        private void RebuildWindow(ThemePalette palette)
+        {
             var old = (MainForm)MainForm;
             var state = old.CaptureState();
             Theme.Use(palette);
@@ -48,8 +67,6 @@ namespace X360GameHack.UI
             old.Close();
             old.Dispose();
             fresh.Activate();
-            Log.Success("Theme applied: " + palette.Name);
-            return true;
         }
     }
 }

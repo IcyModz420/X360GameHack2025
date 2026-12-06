@@ -53,6 +53,7 @@ namespace X360GameHack.UI
                     b.Beta = untested && !covered;
                     if (untested && Tipped.Add(b))
                     {
+                        b.Disposed += (s, e) => Tipped.Remove(b);
                         string note = TestStatus.NoteFor(nav, tab, cardTitle, b.Text);
                         string beta = Theme.BetaTip + (note == null ? "" : "\nSo far: " + note);
                         string tip = Tip.Get(b);

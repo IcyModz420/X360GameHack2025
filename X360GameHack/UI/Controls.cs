@@ -1,10 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Linq;
 using System.Windows.Forms;
+using X360GameHack.Core.Services;
 
 namespace X360GameHack.UI
 {
@@ -126,7 +127,7 @@ namespace X360GameHack.UI
 
         /// <summary>Width of the label exactly as it is drawn ("&amp;" is a literal character here, not a shortcut marker).</summary>
         private int TextWidth() =>
-            TextRenderer.MeasureText(Text, Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+            TextRenderer.MeasureText(UiLanguage.Text(Text), Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -194,7 +195,7 @@ namespace X360GameHack.UI
                 x += glyphW + gap;
             }
             if (hasText)
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(x, 0, textW + 2, Height), fg,
+                TextRenderer.DrawText(g, UiLanguage.Text(Text), Font, new Rectangle(x, 0, textW + 2, Height), fg,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             if (betaW > 0) Theme.DrawBeta(g, x + textW, Height / 2, bg.A > 0 ? bg : under);
         }
@@ -244,7 +245,7 @@ namespace X360GameHack.UI
         private int SubtitleHeight(int width)
         {
             if (string.IsNullOrEmpty(_subtitle)) return 0;
-            return TextRenderer.MeasureText(_subtitle, Theme.Small, new Size(Math.Max(10, width), 2000), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+            return TextRenderer.MeasureText(UiLanguage.Text(_subtitle), Theme.Small, new Size(Math.Max(10, width), 2000), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
         }
 
         protected override int HeaderHeight
@@ -333,12 +334,12 @@ namespace X360GameHack.UI
             int titleW = w;
             if (_beta)
                 titleW = Math.Max(0, Math.Min(w - Theme.BetaWidth,
-                    TextRenderer.MeasureText(_title, Theme.CardTitle, new Size(int.MaxValue, Theme.S(24)), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width));
-            TextRenderer.DrawText(e.Graphics, _title, Theme.CardTitle, new Rectangle(x, Padding.Top, titleW + (_beta ? 2 : 0), Theme.S(24)),
+                    TextRenderer.MeasureText(UiLanguage.Text(_title), Theme.CardTitle, new Size(int.MaxValue, Theme.S(24)), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width));
+            TextRenderer.DrawText(e.Graphics, UiLanguage.Text(_title), Theme.CardTitle, new Rectangle(x, Padding.Top, titleW + (_beta ? 2 : 0), Theme.S(24)),
                 Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             if (_beta) Theme.DrawBeta(e.Graphics, x + titleW, Padding.Top + Theme.S(12), Theme.Blend(BackColor, Theme.SurfaceHover, _glow * .7f));
             if (!string.IsNullOrEmpty(_subtitle))
-                TextRenderer.DrawText(e.Graphics, _subtitle, Theme.Small,
+                TextRenderer.DrawText(e.Graphics, UiLanguage.Text(_subtitle), Theme.Small,
                     new Rectangle(Padding.Left, Padding.Top + Theme.S(26), ClientSize.Width - Padding.Horizontal - ActionsWidth(), 2000),
                     Theme.TextDim, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
@@ -361,13 +362,14 @@ namespace X360GameHack.UI
 
         public int MeasureHeight(int width)
         {
-            if (string.IsNullOrEmpty(Text)) return 0;
-            return TextRenderer.MeasureText(Text, Font, new Size(Math.Max(10, width), 100000), Flags | TextFormatFlags.NoPrefix).Height + Theme.S(2);
+            string t = UiLanguage.Text(Text);
+            if (string.IsNullOrEmpty(t)) return 0;
+            return TextRenderer.MeasureText(t, Font, new Size(Math.Max(10, width), 100000), Flags | TextFormatFlags.NoPrefix).Height + Theme.S(2);
         }
 
         public override Size GetPreferredSize(Size proposedSize)
         {
-            var sz = TextRenderer.MeasureText(Text ?? "", Font, new Size(proposedSize.Width > 0 ? proposedSize.Width : 100000, 100000), Flags | TextFormatFlags.NoPrefix);
+            var sz = TextRenderer.MeasureText(UiLanguage.Text(Text) ?? "", Font, new Size(proposedSize.Width > 0 ? proposedSize.Width : 100000, 100000), Flags | TextFormatFlags.NoPrefix);
             return new Size(sz.Width + Theme.S(2), sz.Height + Theme.S(2));
         }
 
@@ -380,7 +382,7 @@ namespace X360GameHack.UI
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor, Flags | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(e.Graphics, UiLanguage.Text(Text), Font, ClientRectangle, ForeColor, Flags | TextFormatFlags.NoPrefix);
         }
     }
 
@@ -411,7 +413,7 @@ namespace X360GameHack.UI
                 Box.WordWrap = true;
                 Theme.DarkScrollbars(Box);
             }
-            if (cue != null && !multiline) Theme.SetCue(Box, cue);
+            if (cue != null && !multiline) Theme.SetCue(Box, UiLanguage.Text(cue));
             Box.GotFocus += (s, e) => { _focused = true; Invalidate(); };
             Box.LostFocus += (s, e) => { _focused = false; Invalidate(); };
             Box.TextChanged += (s, e) => Invalid = false;
@@ -473,7 +475,7 @@ namespace X360GameHack.UI
             set { if (_beta == value) return; _beta = value; Parent?.PerformLayout(); Invalidate(); }
         }
 
-        private int LabelWidth() => TextRenderer.MeasureText(Text, Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+        private int LabelWidth() => TextRenderer.MeasureText(UiLanguage.Text(Text), Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
 
         public override Size GetPreferredSize(Size proposedSize)
             => new Size(Theme.S(26) + LabelWidth() + Theme.S(4) + (_beta ? Theme.BetaWidth : 0), Theme.S(26));
@@ -505,7 +507,7 @@ namespace X360GameHack.UI
                     Rectangle.Round(r), Theme.OnAccent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             int labelW = Width - box - Theme.S(8) - (_beta ? Theme.BetaWidth : 0);
             if (_beta) labelW = Math.Max(0, Math.Min(LabelWidth() + 2, labelW));
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(box + Theme.S(8), 0, labelW, Height),
+            TextRenderer.DrawText(g, UiLanguage.Text(Text), Font, new Rectangle(box + Theme.S(8), 0, labelW, Height),
                 Enabled ? ForeColor : Theme.TextFaint, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
     }
@@ -544,7 +546,7 @@ namespace X360GameHack.UI
             if (beta ? _beta.Add(index) : _beta.Remove(index)) { Parent?.PerformLayout(); Invalidate(); }
         }
 
-        private int ItemWidth(int i) => TextRenderer.MeasureText(_items[i], Font).Width + Theme.S(24) + (_beta.Contains(i) ? Theme.BetaWidth : 0);
+        private int ItemWidth(int i) => TextRenderer.MeasureText(UiLanguage.Text(_items[i]), Font).Width + Theme.S(24) + (_beta.Contains(i) ? Theme.BetaWidth : 0);
 
         public override Size GetPreferredSize(Size proposedSize)
             => new Size(Enumerable.Range(0, _items.Length).Sum(ItemWidth) + Theme.S(6), Height);
@@ -578,11 +580,11 @@ namespace X360GameHack.UI
                     using (var b = new SolidBrush(i == _selected ? Theme.Accent : Theme.SurfaceHover)) g.FillPath(b, path);
                 var textRect = Rectangle.Round(r);
                 if (_beta.Contains(i)) textRect.Width -= Theme.BetaWidth;
-                TextRenderer.DrawText(g, _items[i], Font, textRect, i == _selected ? Theme.OnAccent : Enabled ? Theme.TextDim : Theme.TextFaint,
+                TextRenderer.DrawText(g, UiLanguage.Text(_items[i]), Font, textRect, i == _selected ? Theme.OnAccent : Enabled ? Theme.TextDim : Theme.TextFaint,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                 if (_beta.Contains(i))
                 {
-                    int tw = TextRenderer.MeasureText(_items[i], Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+                    int tw = TextRenderer.MeasureText(UiLanguage.Text(_items[i]), Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
                     int textRight = textRect.X + (textRect.Width + tw) / 2;
                     Theme.DrawBeta(g, textRight - Theme.S(2), Height / 2, i == _selected ? Theme.Accent : Theme.Input);
                 }
@@ -623,11 +625,12 @@ namespace X360GameHack.UI
         private void DrawItemText(Graphics g, string text, Rectangle r, Color fg, Color background)
         {
             bool beta = BetaItems.Contains(text);
+            string label = UiLanguage.Text(text);
             int w = r.Width;
             if (beta)
                 w = Math.Max(0, Math.Min(r.Width - Theme.BetaWidth,
-                    TextRenderer.MeasureText(text, Font, new Size(int.MaxValue, r.Height), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + 2));
-            TextRenderer.DrawText(g, text, Font, new Rectangle(r.X, r.Y, w, r.Height), fg,
+                    TextRenderer.MeasureText(label, Font, new Size(int.MaxValue, r.Height), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + 2));
+            TextRenderer.DrawText(g, label, Font, new Rectangle(r.X, r.Y, w, r.Height), fg,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             if (beta) Theme.DrawBeta(g, r.X + w, r.Y + r.Height / 2, background);
         }
@@ -674,7 +677,7 @@ namespace X360GameHack.UI
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Font = Theme.Body;
-            Tip.Set(this, "Double-click a value to copy it");
+            Tip.Set(this, UiLanguage.Text("Double-click a value to copy it"));
         }
 
         public void Clear() { _rows.Clear(); Parent?.PerformLayout(); Invalidate(); }
@@ -730,7 +733,7 @@ namespace X360GameHack.UI
             {
                 int col = perCol == 0 ? 0 : i / perCol, row = perCol == 0 ? 0 : i % perCol;
                 int x = col * colW, y = row * RowH;
-                TextRenderer.DrawText(g, _rows[i].Key, Theme.Small, new Rectangle(x, y, KeyW, RowH), Theme.TextDim,
+                TextRenderer.DrawText(g, UiLanguage.Text(_rows[i].Key), Theme.Small, new Rectangle(x, y, KeyW, RowH), Theme.TextDim,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                 string v = string.IsNullOrEmpty(_rows[i].Value) ? "-" : _rows[i].Value;
                 TextRenderer.DrawText(g, v, Theme.Body, new Rectangle(x + KeyW, y, colW - KeyW - Theme.S(10), RowH), Theme.Text,
@@ -762,7 +765,7 @@ namespace X360GameHack.UI
 
         /// <summary>The small text under the title, wrapped to the zone's width.</summary>
         private int SubHeight(int width) => string.IsNullOrEmpty(SubHint) ? 0 :
-            TextRenderer.MeasureText(SubHint, Theme.Small, new Size(Math.Max(1, width - Theme.S(20)), int.MaxValue), TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak).Height;
+            TextRenderer.MeasureText(UiLanguage.Text(SubHint), Theme.Small, new Size(Math.Max(1, width - Theme.S(20)), int.MaxValue), TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak).Height;
 
         /// <summary>The icon, the title and the small text, one under the other.</summary>
         private int BlockHeight(int width) { int sub = SubHeight(width); return Theme.S(52) + Theme.S(6) + Theme.S(26) + sub; }
@@ -818,10 +821,10 @@ namespace X360GameHack.UI
             TextRenderer.DrawText(g, GlyphText, Theme.IconLarge, chipRect, Theme.OnAccent,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             var hintRect = new Rectangle(0, chipRect.Bottom + Theme.S(6), Width, Theme.S(26));
-            TextRenderer.DrawText(g, Hint, Theme.CardTitle, hintRect, Theme.Text,
+            TextRenderer.DrawText(g, UiLanguage.Text(Hint), Theme.CardTitle, hintRect, Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             if (sub > 0)
-                TextRenderer.DrawText(g, SubHint, Theme.Small, new Rectangle(Theme.S(10), hintRect.Bottom, Width - Theme.S(20), sub),
+                TextRenderer.DrawText(g, UiLanguage.Text(SubHint), Theme.Small, new Rectangle(Theme.S(10), hintRect.Bottom, Width - Theme.S(20), sub),
                     Theme.TextDim, TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
         }
     }
@@ -876,7 +879,7 @@ namespace X360GameHack.UI
     public static class Tip
     {
         private static readonly ToolTip Shared = new ToolTip { AutoPopDelay = 15000, InitialDelay = 400, ReshowDelay = 100 };
-        public static void Set(Control c, string text) => Shared.SetToolTip(c, text);
+        public static void Set(Control c, string text) => Shared.SetToolTip(c, UiLanguage.Text(text));
         public static string Get(Control c) => Shared.GetToolTip(c) ?? "";
     }
 
@@ -915,7 +918,7 @@ namespace X360GameHack.UI
                 OwnerDraw = true,
                 HeaderStyle = ColumnHeaderStyle.Clickable
             };
-            foreach (var c in columns) lv.Columns.Add(c.Name, Theme.S(c.Width));
+            foreach (var c in columns) lv.Columns.Add(UiLanguage.Text(c.Name), Theme.S(c.Width));
             Theme.DarkScrollbars(lv);
             return lv;
         }
@@ -950,7 +953,15 @@ namespace X360GameHack.UI
         }
 
         protected override void OnResize(EventArgs e) { base.OnResize(e); FitLastColumn(); }
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Theme.ThemeListHeader(this); FitLastColumn(); }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            BackColor = Theme.Input;
+            ForeColor = Theme.Text;
+            base.OnHandleCreated(e);
+            Theme.DarkScrollbars(this);
+            Theme.ThemeListHeader(this);
+            FitLastColumn();
+        }
         protected override void OnColumnWidthChanged(ColumnWidthChangedEventArgs e) { base.OnColumnWidthChanged(e); if (e.ColumnIndex != Columns.Count - 1) FitLastColumn(); }
 
         protected override void OnDrawColumnHeader(DrawListViewColumnHeaderEventArgs e)
@@ -997,19 +1008,24 @@ namespace X360GameHack.UI
         private readonly List<(string Text, string Glyph, Control Panel)> _tabs = new List<(string, string, Control)>();
         private readonly Dictionary<int, Color> _badges = new Dictionary<int, Color>();
         private int _selected, _hover = -1;
+        private int RowHeight => Theme.S(40);
         public event EventHandler SelectedChanged;
 
         public SectionTabs()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
-            Height = Theme.S(40);
+            Height = RowHeight;
             Font = Theme.Body;
             Cursor = Cursors.Hand;
             TabStop = true;
         }
 
-        public int MeasureHeight(int width) => Height;
+        public int MeasureHeight(int width)
+        {
+            var tabs = LayoutTabs(width);
+            return tabs.Length == 0 ? RowHeight : tabs[tabs.Length - 1].Bottom;
+        }
         public int Count => _tabs.Count;
         public Control SelectedPanel => _selected < _tabs.Count ? _tabs[_selected].Panel : null;
 
@@ -1017,6 +1033,18 @@ namespace X360GameHack.UI
         {
             _tabs.Add((text, glyph, panel));
             panel.Visible = _tabs.Count - 1 == _selected;
+            Parent?.PerformLayout();
+            Invalidate();
+        }
+
+        internal void ClearTabs()
+        {
+            _tabs.Clear();
+            _badges.Clear();
+            _beta.Clear();
+            _selected = 0;
+            _hover = -1;
+            Parent?.PerformLayout();
             Invalidate();
         }
 
@@ -1047,6 +1075,7 @@ namespace X360GameHack.UI
             int i = _tabs.FindIndex(t => t.Panel == panel);
             if (i < 0) return;
             if (color == null) _badges.Remove(i); else _badges[i] = color.Value;
+            Parent?.PerformLayout();
             Invalidate();
         }
 
@@ -1055,7 +1084,11 @@ namespace X360GameHack.UI
         /// <summary>Shows a BETA pill after a tab's title: nothing in that tab has been tested yet (see TestStatus).</summary>
         public void SetBeta(Control panel, bool beta)
         {
-            if (beta ? _beta.Add(panel) : _beta.Remove(panel)) Invalidate();
+            if (beta ? _beta.Add(panel) : _beta.Remove(panel))
+            {
+                Parent?.PerformLayout();
+                Invalidate();
+            }
         }
 
         /// <summary>The tabs as (title, panel), for code that labels them.</summary>
@@ -1063,23 +1096,31 @@ namespace X360GameHack.UI
 
         private int TabWidth(int i)
         {
-            int w = TextRenderer.MeasureText(_tabs[i].Text, Theme.BodyBold).Width + Theme.S(28);
+            int w = TextRenderer.MeasureText(UiLanguage.Text(_tabs[i].Text), Theme.BodyBold).Width + Theme.S(28);
             if (!string.IsNullOrEmpty(_tabs[i].Glyph)) w += Theme.S(24);
             if (_badges.ContainsKey(i)) w += Theme.S(12);
             if (_beta.Contains(_tabs[i].Panel)) w += Theme.BetaWidth;
             return w;
         }
 
-        private Rectangle TabRect(int i)
+        private Rectangle[] LayoutTabs(int width)
         {
-            int x = 0;
-            for (int j = 0; j < i; j++) x += TabWidth(j);
-            return new Rectangle(x, 0, TabWidth(i), Height);
+            var layout = new Rectangle[_tabs.Count];
+            int x = 0, y = 0;
+            for (int i = 0; i < layout.Length; i++)
+            {
+                int w = Math.Min(TabWidth(i), Math.Max(1, width));
+                if (x > 0 && x + w > width) { x = 0; y += RowHeight; }
+                layout[i] = new Rectangle(x, y, w, RowHeight);
+                x += w;
+            }
+            return layout;
         }
 
         private int HitTest(Point p)
         {
-            for (int i = 0; i < _tabs.Count; i++) if (TabRect(i).Contains(p)) return i;
+            var layout = LayoutTabs(Width);
+            for (int i = 0; i < layout.Length; i++) if (layout[i].Contains(p)) return i;
             return -1;
         }
 
@@ -1103,36 +1144,41 @@ namespace X360GameHack.UI
             g.Clear(Parent?.BackColor ?? Theme.Window);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var p = new Pen(Theme.Border)) g.DrawLine(p, 0, Height - 1, Width, Height - 1);
+            var layout = LayoutTabs(Width);
             for (int i = 0; i < _tabs.Count; i++)
             {
-                var r = TabRect(i);
+                var r = layout[i];
+                if (r.Width < Theme.S(26)) continue;
                 bool sel = i == _selected, hot = i == _hover;
                 if (hot && !sel)
-                    using (var path = Theme.Rounded(new RectangleF(r.X + 2, r.Y + Theme.S(4), r.Width - 4, r.Height - Theme.S(10)), Theme.S(6)))
+                    using (var path = Theme.Rounded(new RectangleF(r.X + 2, r.Y + Theme.S(4), r.Width - 4, RowHeight - Theme.S(10)), Theme.S(6)))
                     using (var b = new SolidBrush(Theme.SurfaceHover)) g.FillPath(b, path);
                 Color fg = sel ? Theme.Text : hot ? Theme.Text : Theme.TextDim;
                 int x = r.X + Theme.S(14);
                 if (!string.IsNullOrEmpty(_tabs[i].Glyph))
                 {
-                    TextRenderer.DrawText(g, _tabs[i].Glyph, Theme.Icon, new Rectangle(x, 0, Theme.S(20), Height - Theme.S(3)),
+                    TextRenderer.DrawText(g, _tabs[i].Glyph, Theme.Icon, new Rectangle(x, r.Y, Theme.S(20), RowHeight - Theme.S(3)),
                         sel ? Theme.Accent : fg, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
                     x += Theme.S(24);
                 }
                 var font = sel ? Theme.BodyBold : Theme.Body;
-                int tw = TextRenderer.MeasureText(_tabs[i].Text, font).Width;
-                TextRenderer.DrawText(g, _tabs[i].Text, font, new Rectangle(x, 0, tw + Theme.S(4), Height - Theme.S(3)), fg,
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-                if (_badges.TryGetValue(i, out var badge))
+                string label = UiLanguage.Text(_tabs[i].Text);
+                bool hasBadge = _badges.TryGetValue(i, out var badge), beta = _beta.Contains(_tabs[i].Panel);
+                int reserve = Theme.S(8) + (hasBadge ? Theme.S(12) : 0) + (beta ? Theme.BetaWidth : 0);
+                int tw = Math.Max(0, Math.Min(TextRenderer.MeasureText(label, font).Width, r.Right - x - reserve));
+                TextRenderer.DrawText(g, label, font, new Rectangle(x, r.Y, tw + Theme.S(4), RowHeight - Theme.S(3)), fg,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                if (hasBadge)
                     using (var b = new SolidBrush(badge))
-                        g.FillEllipse(b, x + tw + Theme.S(5), Height / 2 - Theme.S(5), Theme.S(7), Theme.S(7));
-                if (_beta.Contains(_tabs[i].Panel))
-                    Theme.DrawBeta(g, x + tw + (_badges.ContainsKey(i) ? Theme.S(12) : 0), (Height - Theme.S(3)) / 2, Parent?.BackColor ?? Theme.Window);
+                        g.FillEllipse(b, x + tw + Theme.S(5), r.Y + RowHeight / 2 - Theme.S(5), Theme.S(7), Theme.S(7));
+                if (beta)
+                    Theme.DrawBeta(g, x + tw + (hasBadge ? Theme.S(12) : 0), r.Y + (RowHeight - Theme.S(3)) / 2, Parent?.BackColor ?? Theme.Window);
                 if (sel)
-                    using (var path = Theme.Rounded(new RectangleF(r.X + Theme.S(10), Height - Theme.S(3), r.Width - Theme.S(20), Theme.S(3)), 1.5f * Theme.DpiScale))
+                    using (var path = Theme.Rounded(new RectangleF(r.X + Theme.S(10), r.Bottom - Theme.S(3), r.Width - Theme.S(20), Theme.S(3)), 1.5f * Theme.DpiScale))
                     using (var b = new SolidBrush(Theme.Accent)) g.FillPath(b, path);
                 if (sel && Focused && ShowFocusCues)
                     using (var p = new Pen(Theme.BorderStrong) { DashStyle = DashStyle.Dot })
-                        g.DrawRectangle(p, r.X + 4, Theme.S(6), r.Width - 9, Height - Theme.S(14));
+                        g.DrawRectangle(p, r.X + 4, r.Y + Theme.S(6), r.Width - 9, RowHeight - Theme.S(14));
             }
         }
     }
@@ -1162,10 +1208,10 @@ namespace X360GameHack.UI
             int cy = Height / 2 - Theme.S(30);
             TextRenderer.DrawText(g, _glyph, Theme.IconLarge, new Rectangle(0, cy - Theme.S(40), Width, Theme.S(44)), Theme.TextFaint,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(g, _title, Theme.CardTitle, new Rectangle(Theme.S(16), cy + Theme.S(8), Width - Theme.S(32), Theme.S(26)), Theme.Text,
+            TextRenderer.DrawText(g, UiLanguage.Text(_title), Theme.CardTitle, new Rectangle(Theme.S(16), cy + Theme.S(8), Width - Theme.S(32), Theme.S(26)), Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             if (!string.IsNullOrEmpty(_detail))
-                TextRenderer.DrawText(g, _detail, Theme.Body, new Rectangle(Theme.S(40), cy + Theme.S(38), Width - Theme.S(80), Theme.S(60)), Theme.TextDim,
+                TextRenderer.DrawText(g, UiLanguage.Text(_detail), Theme.Body, new Rectangle(Theme.S(40), cy + Theme.S(38), Width - Theme.S(80), Theme.S(60)), Theme.TextDim,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         }
     }

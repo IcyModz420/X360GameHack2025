@@ -52,6 +52,8 @@ namespace X360GameHack.UI.Pages
         private readonly VStack _signTab;
         private readonly Control[] _needsFile;
 
+        private readonly ListView _ogProfiles = ListStyle.Create(("Gamertag", 220), ("Profile ID", 180), ("Slot", 90), ("Source", 340));
+        private readonly TextBlock _ogProfileStatus = new TextBlock("Open an Original Xbox drive image or xemu hard disk to list accounts.", Theme.Small, Theme.TextDim);
         private Xbox360Profile _profile;
         private string _loadedPath;
         private bool _editing;
@@ -238,6 +240,7 @@ namespace X360GameHack.UI.Pages
             var contentsTab = AddSection("Contents", Glyph.FolderOpen);
             _contents = new PackageContentsCard();
             contentsTab.Add(_contents);
+            AddPageSection("GPD viewer", Glyph.List, new GpdPage());
 
             // ---------------------------------------------------------------- Rehash & resign
             _signTab = AddSection("Rehash & resign", Glyph.Shield);
@@ -245,6 +248,30 @@ namespace X360GameHack.UI.Pages
             _signTab.Controls.Add(_signing);
             _signTab.Controls.Add(new IdPickerCard(_signing));
             _signing.NeedsAttention += bad => Tabs?.SetBadge(_signTab, bad ? Theme.Danger : (System.Drawing.Color?)null);
+
+            // ---------------------------------------------------------------- Original Xbox profiles
+            var ogTab = AddSection("Original Xbox", Glyph.Game);
+            var ogCard = AddCard("Original Xbox profiles", "View Xbox Live account slots stored on an Original Xbox FATX drive image or xemu hard disk.", Glyph.Profile, ogTab);
+            Buttons(ogCard,
+                Btn("Open drive image...", Glyph.FolderOpen, () => LoadOgProfiles(null), BtnKind.Primary),
+                Btn("Open xemu hard disk", Glyph.Game, () =>
+                {
+                    var files = XemuPlay.SystemFiles(AppSettings.Current, Tools.Xemu);
+                    if (string.IsNullOrEmpty(files.XemuHardDisk) || !System.IO.File.Exists(files.XemuHardDisk))
+                    {
+                        Dlg.Info("xemu hard disk", "Configure xemu's hard disk image in the xemu tab first, or choose a drive image.");
+                        return;
+                    }
+                    LoadOgProfiles(files.XemuHardDisk);
+                }),
+                Btn("Browse in Drive Explorer...", Glyph.Hdd, () =>
+                {
+                    MainForm.Instance.Navigate(typeof(DriveExplorerPage));
+                    MainForm.Instance.GetPage<DriveExplorerPage>().ShowProfiles();
+                }));
+            ogCard.Add(_ogProfileStatus);
+            _ogProfiles.Height = Theme.S(320);
+            ogCard.Add(_ogProfiles);
 
             _needsFile = new Control[] { overview, gamesTab, awardsTab, contentsTab, _signTab };
             ShowState();
@@ -827,6 +854,45 @@ namespace X360GameHack.UI.Pages
                 _editing = false;
                 if (WorkingFile.Path == path) Reload();                     // show what is on disk now
             }
+        }
+
+        private void LoadOgProfiles(string path)
+        {
+            if (path == null)
+                path = PickFile("Open an Original Xbox drive or xemu disk image", "Disk images|*.img;*.bin;*.raw;*.dd;*.qcow2|All files|*.*");
+            if (path == null) return;
+            Run(null, "Reading Original Xbox profiles", async () =>
+            {
+                var rows = await Task.Run(() =>
+                {
+                    var list = new System.Collections.Generic.List<ListViewItem>();
+                    var vols = FatxVolume.OpenImage(path, false);
+                    try
+                    {
+                        var disk = vols.FirstOrDefault(v => v.Offset != 0 && !v.BigEndian);
+                        if (disk != null)
+                        {
+                            foreach (var a in disk.ReadOriginalProfiles())
+                            {
+                                var li = new ListViewItem(a.Gamertag);
+                                li.SubItems.Add(a.ProfileId.ToString("X16"));
+                                li.SubItems.Add(a.Slot.ToString());
+                                li.SubItems.Add(System.IO.Path.GetFileName(path));
+                                list.Add(li);
+                            }
+                        }
+                    }
+                    finally { foreach (var v in vols) v.Dispose(); }
+                    return list;
+                });
+                _ogProfiles.BeginUpdate();
+                _ogProfiles.Items.Clear();
+                foreach (var li in rows) _ogProfiles.Items.Add(li);
+                _ogProfiles.EndUpdate();
+                _ogProfileStatus.Text = rows.Count == 0
+                    ? UiLanguage.Text("No Original Xbox profiles found in " + System.IO.Path.GetFileName(path) + ".")
+                    : UiLanguage.Format("Original Xbox profiles ({0}) in {1}", rows.Count, System.IO.Path.GetFileName(path));
+            });
         }
     }
 }

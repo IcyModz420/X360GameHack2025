@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -36,7 +36,7 @@ namespace X360GameHack
     /// </summary>
     public static class Pastebin
     {
-        public const string Version = "v4.0.0";
+        public const string Version = "v4.1.1";
         public const string ReleasesUrl = "https://github.com/IcyModz420/X360GameHack2025/releases";
         public const string IssuesUrl = "https://github.com/IcyModz420/X360GameHack2025/issues";
         public const string YouTubeUrl = "https://www.youtube.com/@IcyModz420";

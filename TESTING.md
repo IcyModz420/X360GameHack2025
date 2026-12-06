@@ -1,4 +1,4 @@
-# X360GameHack 2026 v4.0.0 - what is tested and what is BETA
+# X360GameHack 2026 v4.1.1 - what is tested and what is BETA
 
 Every page, tab, card and button of the program, and whether it is proven to work end to end. This list is made from the
 program itself: the same table that puts the **BETA** labels in the window (`X360GameHack/Core/Services/TestStatus.cs`) is
@@ -20,13 +20,71 @@ every hash and record check, but no console has used one yet.
 entry when nothing on a page is proven, else on the tab, the card or the single button), and hovering such a button says so.
 Keep a backup of anything a BETA feature changes. Labels come off as each part is proven.
 
-Totals (buttons in the window, Q & A excluded): **430 tested, 128 BETA**.
+The previous release recorded **430 tested and 128 BETA** buttons, excluding Q & A.
+
+## Development verification, 2026-12-03
+
+- In the WinForms window, Drive Explorer listed one profile and nine title updates from the 250 GB Xbox 360 image. Opening an unrecognized DAT switched to the hex editor and cleared the old executable and update from Title Updates.
+- Drive Explorer's Play Bink video action copied a World at War video byte for byte from the drive image. The configured VLC player decoded its audio and first video frame.
+- Drive Explorer identified the World at War fastfile format and Open in CoD FastFiles passed a byte-identical temporary copy to the editor. The editor displayed all 108 records in the startup fastfile.
+- XEX Tool's Header details action displayed the real Black Ops II title ID and 19 optional headers. A separately run xextool listing confirmed its title ID, media ID, version, entry point and region.
+- Save Contents' hex editor changed one byte in an STFS fixture and kept the other bytes and the original backup. On a copy of a real profile, the package writer preserved both sizes of the new gamer picture and passed STFS verification. The dashboard theme editor listed both wallpapers and saved a renamed fixture as a separate package.
+- The xemu page opened all five partitions from the official xemu QCOW2 reference image. A second fixture exercised compressed and unallocated clusters and showed an original Xbox title update in the Drive Explorer window. The generated xemu configuration retained unrelated controller bindings and settings.
+- From xemu's Profiles tab, Drive Explorer listed two original Xbox profile slots from a test image and skipped empty or invalid slots. The image stayed byte-identical. The official xemu image listed zero profiles, and the Xbox 360 image still listed one. A drive with real original Xbox profile data is still needed for end-to-end verification.
+- Pick the IDs read a real Xbox 360 profile copied into a segmented legacy USB fixture. All three IDs matched the source. The profile survived Find my profiles and deleting its saved ID set. All segment hashes matched and a missing middle segment was rejected. The fixture follows the [Velocity FATX USB layout](https://github.com/hetelek/Velocity/blob/master/XboxInternals/Fatx/FatxDrive.cpp).
+- The CoD asset pack window extracted a real Ghosts texture. The reader decoded sample textures from Ghosts image packs and Black Ops II IPAKs. All four sampled texture packs remained byte-identical after extracting and reinserting a packed entry. Replacing a Ghosts sound in a separate copy preserved both the source and the remaining sound records.
+- Black Ops II Xbox 360 IPAKs accepted same-size decoded edits in a separate copy. Two real files exercised both a 491,520-byte texture and a 1,592-entry index. An independent layout check confirmed that the other 1,591 entries and all original data bytes stayed intact. Reopening and extracting through the CoD Asset Packs page returned the edited bytes exactly. A wrong-sized file was rejected and an unchanged replacement produced a byte-identical copy.
+- The CoD Asset Packs window bulk-extracted four XMA2/WAVE entries from a real Xbox 360 Ghosts pack. The extracted bytes matched the entire source pack. The CLI rebuilt a Black Ops II texture, rejected a pre-existing destination, and extracted three Ghosts textures. The pack detector excluded PC IPAKs and PC audio and image packs.
+- Flash Dumps exported `xboxkrnl.exe` and `hypervisor.bin` from the base boot stage. Windows cabinet decompression matched the combined output byte for byte on 55 dumps, covering base builds 1888 and 17489 on Falcon, small-block and big-block Jasper, Trinity, and Corona 4 GB. The WinForms button used the localized picker and cleared the old dump on a file switch. The CLI produced the same files from a spareless copy with an explicitly supplied CPU key and rejected an existing destination or an absent base stage. Eleven dumps could not be decrypted, and five lacked a readable base stage. Devkit SE verification remains open.
+- The dashboard export assembled update blocks from 63 real patch slots on small-block, big-block, and Corona 4 GB dumps. Every reconstructed image matched both the stored target SHA-1 and an independent xenon-bltool libmspack reconstruction byte for byte. These slots cover nine dashboard builds, including 34 copies of build 17559. The French WinForms chooser defaulted to build 17559 and exported both files. The CLI matched the reference on four layouts and slot choices, kept the default base export, and rejected an absent slot. Across the set, 20 other slots had a base stage that could not be decrypted, and 21 update streams failed patch-record or LZX validation. The selected slot identifies what was extracted. The console can select a different slot when it boots.
+- Save a copy preserved bytes on stock fastfiles from World at War, Modern Warfare 2, Black Ops, Modern Warfare 3, Black Ops II and Ghosts when no entries changed. A separate fixture run edited and reopened one asset per title and verified the rebuilt hash trees on formats that expose them.
+- An unchanged fastfile copy preserved every byte of a sample with a damaged hash. An in-place save rejected a file changed by another writer after it was opened, keeping that writer's bytes.
+- Whole-game script export used four copies of a real World at War fastfile with the same filename in separate subfolders. All 16 index rows matched the emitted files by SHA-1, including two distinct variants and a duplicate. Two simultaneous exports produced separate complete folders, and a cancelled export left its destination empty.
+- Switching fastfiles in the editor verified all three unsaved-edit choices. Cancel kept the edit, Save wrote it and kept the original backup, and Discard left the source bytes intact.
+- A read-only pass opened 906 fastfiles across six Xbox 360 titles, including 58 Ghosts fastfiles in subfolders. The asset table and editor inventory still differ in some zones. A damaged World at War master hash was reported as a failed hash tree even though all 930 data chunks matched. Black Ops and Black Ops II report hash-tree verification as unavailable.
+- Black Ops reads packed scripts whose records end directly before the next asset. The startup fastfile lists 405 raw files in the editor, up from 222. An independent zlib read verified the old and edited contents of a recovered CSC and every byte outside its slot. An earlier full game export produced 2,140 files from 64 fastfiles. All 2,799 index rows matched the exported bytes, including duplicate sources.
+- Black Ops can show scripts whose stored checksum fails when the packed record contains complete source text of the declared size. The editor shows the checksum failure and opens the script read-only. The CLI lists all 162 entries from the sampled multiplayer patch, including four recovered scripts. Switching to a valid script restored editing, and saving an untouched copy kept every byte. Across 64 fastfiles, five recovered scripts matched independent inflation byte for byte. Raw-file counts still differ from the asset tables in 36 zones, down from 37.
+- The World at War title update from the drive matched Title ID `4156081C`, Media ID `17723718` and version `0.0.0.8`. The unsigned fastfile edit reopened with the exact replacement bytes. Xenia stalled at a startup window before loading the stock game. In-game verification remains pending.
+- The Xbox ISOs context menu deleted a file from an image copy and preserved the retained file and the source image. Convert 360 Game converted a folder with a stock Xbox 360 executable into an ISO and the executable bytes matched.
+- Create image built original Xbox and Xbox 360 XISOs from folders with stock executables. An independent extract-xiso run recovered both executables and the files in nested directories byte for byte. Sources stayed intact.
+- abgx360's DVD drive choice leaves Verify only enabled and supplies `--dvd`, `--nowrite`, `--af0` and `--norebuild`. Returning to an image or folder restores the standard image options. Physical disc verification is BETA pending a compatible optical drive.
+- A narrow window kept the subtitle clear of the file chip. The nine language choices returned the expected navigation labels. The launch diagnostic found the installed .NET Framework without elevation and returned separate errors for a missing executable and missing DLL. A deliberately incomplete app copy returned a managed startup error and wrote `startup-error.log`. With the complete folder, the app opened the real Xbox 360 image.
+- All 178 catalog messages resolved in all nine languages. The French Asset Packs page displayed localized headings and counts for a real Ghosts sound pack. French Drive Explorer identified a real World at War XEX patch and a stock fastfile. Both the Drive Explorer and ISO browser displayed localized context menus. Additional existing strings still need translations.
+- Console and emulator playback of the newly edited packages and archives remains BETA. Physical-drive formatting, retail drive locking, recent title updates on hardware, and Wine are outside this verification.
+- The Drive Explorer mount callbacks passed 142 checks on a real 250 GB Xbox 360 image. The tests covered partition names, directory continuation, case-insensitive file opens, read-only access, and byte-for-byte range reads across eight real files. The official xemu QCOW2 reference image exposed all five original Xbox partitions with Windows-compatible folder names. The WinForms button reported missing WinFsp in French and kept the image open. Live drive-letter mounting still needs WinFsp on the test PC.
+- xemu's folder-to-disc cache preserved two existing same-name ISOs, reused its current and legacy caches, and returned the same generated image to four simultaneous requests. After refreshing the cache, independent extract-xiso recovered the stock Xbox executable and the new file byte for byte.
+
+## Development verification, 2026-12-04
+
+- The official Xenia Canary build `60622f4` launched World at War and loaded the matching XEX title update with compatibility checks enabled. Both the original and edited unsigned startup FastFile runs reached the same guest audio initialization. Both archives listed all 108 raw files under the game's filename. The scratch game was restored byte for byte. Computer Use could not start its Windows capture helper, and the emulator log did not identify the edited raw file during gameplay, so the visible effect still needs verification.
+- The xemu page gained 32 translation entries. All 250 catalog entries have nine language columns and matching format placeholders. The WinForms test verified the French game list columns and Setup file picker, and the launch error returned the expected language in all nine locales.
+- Windows Installer refused the signed WinFsp installer with error 1925. Live mount validation requires an administrator installation on this PC.
+- Standalone `.xmem` extraction matched the Xbox 360 SDK byte for byte on one- and 68-frame Ghosts streams at 512 KiB and a Black Ops II IPAK chunk at 128 KiB. The reader also accepted a stream ending at the last complete frame and rejected truncated data and trailing bytes after the terminator.
+- The French Windows window decoded the Black Ops II chunk with the 128 KiB option and saved a Ghosts texture replacement. SDK-generated inputs passed at all seven window sizes from 32 KiB to 2 MiB. All 309 catalog entries have nine populated language columns and matching placeholders.
+- Three decoded Ghosts texture edits in `imagefile23.pak` fit their original slots. The SDK decoder recovered all three edited textures byte for byte. Each edited copy preserved all stream offsets and every byte outside the edited slot. An unchanged edit produced a byte-identical copy. A larger compressed edit and a wrong-sized decoded image both failed before creating a destination.
+- A real Modern Warfare 3 Xbox 360 `imagefile5.pak` contained 27 XMem streams with a 512 KiB window. All 1,130,496 decoded bytes matched the SDK. A 262,144-byte decoded edit reopened with the original offsets and identical bytes outside its slot. SDK readback matched the edited bytes exactly.
+- A real Modern Warfare 2 Xbox 360 `imagefile3.pak` contained 2,295 consecutive zlib streams. Every indexed boundary and all 87,646,208 decoded bytes matched Python zlib. One 32,768-byte decoded replacement fit its 9,349-byte slot, decoded to the intended edit, and preserved all neighboring bytes. An unchanged replacement produced a byte-identical copy, and a damaged zlib checksum was rejected. The original Black Ops `img_patch.pak` uses a separate `pak2` index.
+- The portable Release opened in a 64-bit Kali Linux guest with Wine 10.0 and Wine Mono 9.4.0. The CLI listed a real Ghosts `.xmem` stream and extracted bytes with the same SHA-256 as the SDK reference on Windows. The Wine startup check uses Linux process privileges because Wine can give an ordinary Linux user an emulated Windows Administrator token.
+- xemu Setup read paths and controller settings from a portable TOML fixture. Drive Explorer opened all five volumes of the official QCOW2 disk through Browse game saves. Tests covered the roaming config fallback, precedence of already-saved editor settings, paths containing `#`, and preservation of unrelated settings in a private config. The original TOML and reference disk stayed byte-identical.
+
+### Remaining checks and implementation
+
+| Area | Current state | Open work |
+|---|---|---|
+| Drive Explorer and original Xbox | Drive Explorer lists profiles and title updates and opens fastfiles and Bink videos. Saves and Console Setup expose original Xbox storage. xemu remembers its system paths and controller configuration and links to games, saves and profiles. | Real original Xbox account data, boot and controller checks in xemu, physical-drive formatting, and retail drive locking. |
+| Xbox 360 content | Dashboard themes, custom gamer pictures, package hex editing and profile ID selection passed desktop checks. Drive profiles are available to Xenia. | Display the edited theme and gamer picture on hardware, load an edited save in-game, and verify IDs on a legacy USB stick. |
+| CoD archives and title updates | Six Xbox 360 fastfile formats opened from the drive. Ghosts PAKs, Modern Warfare 2 and 3 image PAKs, and Black Ops II IPAKs support extraction and selected replacement. Standalone XMem can be decoded with the source window size. Title Updates checks the source version and IDs. | Full asset enumeration, CoD4 and Advanced Warfare fixtures, Black Ops `pak2` and additional audio layouts, and game playback with edited archives on applicable title updates. |
+| ISO, package and desktop tools | The ISO browser, separate conversion page, creation tools, XEX header viewer, file routing, dark theme fixes, and added themes are in the working build. | Read a physical disc with abgx360 and verify installation and startup on another Windows PC. |
+| Flash Dumps | Base and selected dashboard builds export the kernel and hypervisor from Xbox 360 NAND images. | Verify devkit SE and SG dumps and investigate the update streams that failed validation. |
+| Mods and debugger | Mods are grouped by game. Memory lookup and module inventory are available. | Wider mod coverage and real-console verification of the changed and unchanged memory filters. |
+| Wine and languages | The portable build opens on Wine 10.0 with Wine Mono 9.4.0 and extracts a real Ghosts XMem stream. The translation catalog has nine languages, including the XMem controls and the audited page headers and actions. | Verify more Wine workflows and translate the remaining status messages and other interface strings. |
 
 ## How things were tested
 
 | Code | Test | Where | What it did |
 |---|---|---|---|
 | XI | UiXexIso | this PC | 2026-11-18, release build: every XEX Tool and Xbox ISOs button pressed in the real window on copies; each result compared byte for byte with xextool / extract-xiso run separately and with xextool's own report (360 checks, all passed). |
+| XIC | VerifyIsoAndDvd | this PC | 2026-12-03: Create image built an original Xbox and an Xbox 360 XISO from folders. An independent extract-xiso run recovered each stock executable and each nested fixture file byte for byte. |
 | D1 | UiDrive | this PC | 2026-11-18, release build: a real profile shown correctly (gamertag, Xbox LIVE state, gamerscore, games, achievements), read back from the file. |
 | D2 | UiDrive2 | this PC | 2026-11-18, release build: the avatar award lists of a real profile shown correctly. |
 | D3 | UiDrive3 | this PC | 2026-11-18, release build: Extract all (every file byte for byte), View GPD and every GPD viewer tab on real profiles. |
@@ -125,7 +183,7 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
 | Xenia | 32 | 12 | none |
 | Saves | 30 | 19 | none |
 | Profiles | 13 | 32 | none |
-| Drive Explorer | 27 | 0 | none |
+| Drive Explorer | 27 | 2 | none |
 | Neighborhood | 32 | 3 | none |
 | Console | 29 | 6 | none |
 | Peek Poker | 19 | 0 | none |
@@ -133,7 +191,7 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
 | FTP | 11 | 2 | none |
 | Console Setup | 29 | 6 | none |
 | Flash Tools | 6 | 5 | none |
-| Flash Dumps | 15 | 3 | none |
+| Flash Dumps | 15 | 5 | none |
 | Mods | 12 | 4 | none |
 | Q & A | (help text, never labelled) | - | none |
 | Settings | 30 | 0 | none |
@@ -183,6 +241,10 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
 - *Title ID & Media ID* - TESTED
   - Set - TESTED (XI, X3)
   - Set (2) - TESTED (XI, X3)
+- *Region & Title Update region* - TESTED
+  - Patch region - TESTED (XR)
+  - Make Region Free - TESTED (XR)
+  - Match Title Update... - BETA. Not run against a real cross-region .xexp Title Update delta yet.
 
 **Advanced** tab
 
@@ -302,7 +364,7 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
   - Forget - BETA
 - *Pick the IDs* - TESTED (IP)
   - Find my profiles - TESTED (IP)
-  - A USB stick or folder... - TESTED (IP)
+  - A USB stick or folder... - BETA. Content-folder backups passed (IP). The segmented fixture passed and an older console-formatted USB stick still needs verification.
   - Use these IDs - TESTED (IP)
 
 **Advanced** tab
@@ -327,10 +389,9 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
   - Clear - TESTED (XI, UC)
   - Extract selected... - TESTED (XI, UC)
   - Extract everything... - TESTED (XI, UC)
-  - Open in X360GameHack - TESTED (XI, UC)
-- *Test a mod: swap files inside the image* - TESTED
-  - Swap the selected file... - TESTED (XI, EM)
+  - Replace in a new copy... - TESTED (XI, EM)
   - Swap files from a folder... - TESTED (SW)
+  - Open in X360GameHack - TESTED (XI, UC)
   - Play the new image in Xenia - TESTED (EM)
 
 **Bulk extract** tab
@@ -366,7 +427,7 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
 **Create & convert** tab
 
 - *Create XISO from folder* - TESTED (XI)
-  - Choose folder... - TESTED (XI)
+  - Choose folder... - TESTED (XI, XIC)
 - *Third-party tools* - TESTED
   - ISO2GOD - TESTED (XI)
   - Xbox Backup Creator - TESTED (XI)
@@ -375,6 +436,7 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
 **abgx360** tab
 
 - *abgx360 - verify and fix disc images* - what it shows is TESTED (UC, AB); its buttons as marked
+  - A DVD drive - BETA. The window offers verification only, and the command uses abgx360's documented DVD drive option with writes disabled. No compatible drive was available for a real disc test.
   - Set up abgx360 - BETA - so far: with abgx360 installed it writes Hadzz's fix file and copies the video files - proven in a sandbox (UC, AB), and abgx360 reads the file. Running Hadzz's installer when abgx360 is missing was not tried: it was already installed here.
   - StealthFiles - BETA
   - Refresh - BETA
@@ -539,7 +601,7 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
   - Forget - BETA
 - *Pick the IDs* - TESTED (IP)
   - Find my profiles - TESTED (IP)
-  - A USB stick or folder... - TESTED (IP)
+  - A USB stick or folder... - BETA. Content-folder backups passed (IP). The segmented fixture passed and an older console-formatted USB stick still needs verification.
   - Use these IDs - TESTED (IP)
 
 **Browse saves** tab
@@ -685,7 +747,7 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
   - Forget - BETA
 - *Pick the IDs* - TESTED (IP)
   - Find my profiles - TESTED (IP)
-  - A USB stick or folder... - TESTED (IP)
+  - A USB stick or folder... - BETA. Content-folder backups passed (IP). The segmented fixture passed and an older console-formatted USB stick still needs verification.
   - Use these IDs - TESTED (IP)
 
 ### Drive Explorer
@@ -696,6 +758,8 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
 - Find - TESTED (DU)
 - Drive tools - TESTED (DU)
 - Allow changes - TESTED (DU)
+- Mount in Windows / Open mounted drive - BETA. Filesystem callbacks passed on a real image. A live Explorer mount requires WinFsp.
+- Unmount Windows drive - BETA. A live Windows drive-letter session still needs verification.
 - Add files... - TESTED (DU)
 - Add folder... - TESTED (DU)
 - Install packages... - TESTED (DU)
@@ -706,7 +770,7 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
 - Safely remove drive - TESTED (DU)
 - Bring back drive - TESTED (DU)
 - Create compatibility partition - TESTED (DU)
-- Make Xbox drive... - TESTED (DU)
+- Make Xbox drive... - BETA. Image layouts and format undo passed (FMT). A console still needs to use a newly formatted physical drive.
 - Install emulator files... - TESTED (DU)
 
 **Files** tab - nothing to press
@@ -1032,6 +1096,9 @@ Nothing here was tested on original Xbox hardware, on a retail (unmodified) cons
 - *Boot chain and patch slots* - TESTED (UN, NT)
   - Save the selected stage (as stored)... - TESTED (UN, NT)
   - Save the selected stage (decrypted)... - TESTED (UN, NT)
+- *Kernel and hypervisor* - BETA
+  - Extract base kernel and hypervisor... - BETA. Windows cabinet decompression matched the export on 55 real dumps. Devkit SE stages still need verification.
+  - Extract dashboard kernel and hypervisor... - BETA. Independent reconstruction and target SHA-1 matched 63 patch slots. Devkit SG stages still need verification.
 - *SMC* - TESTED (UN, NT)
   - Save SMC (decrypted)... - TESTED (UN, NT, JX)
   - Save SMC (as stored)... - TESTED (UN, NT, JX)
@@ -1224,6 +1291,7 @@ answers the way the real one was measured to.
 | `nand-info` | TESTED | CliNandTests |
 | `nand-extract` | TESTED | CliNandTests |
 | `nand-stages` | TESTED | CliNandTests |
+| `nand-kernel` | BETA | Independent cabinet decompression for the base stage and libmspack reconstruction for patch slots. Devkit SE/SG verification pending. |
 | `nand-replace-file` | BETA | - |
 | `nand-replace-kv` | BETA | - |
 | `convert` | TESTED | CliConvertTests |

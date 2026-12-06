@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -31,6 +31,8 @@ namespace X360GameHack.UI.Pages
 
         private readonly XTextBox _titleId = new XTextBox("8 hex digits", false, true) { Width = Theme.S(140) };
         private readonly XTextBox _mediaId = new XTextBox("8 hex digits", false, true) { Width = Theme.S(140) };
+        private readonly XCombo _region = new XCombo { Width = Theme.S(250) };
+        private readonly TextBlock _currentRegion = new TextBlock("", Theme.Small, Theme.TextDim);
         private readonly XTextBox _custom = new XTextBox("-r mrbdiyvklc -m r", false, true);
 
         private static readonly (char Flag, string Label, string Tip)[] LimitFlags =
@@ -63,6 +65,12 @@ namespace X360GameHack.UI.Pages
             info.Add(row);
             info.Add(_info);
             info.AddAction("Refresh", Glyph.Refresh, (s, e) => Reload());
+            var headerDetails = info.AddAction("Header details", Glyph.Info, (s, e) =>
+            {
+                var file = _xex;
+                if (file != null && file.Path == WorkingFile.Path) Dlg.Info("XEX header details", file.HeaderDetails());
+            });
+            Tip.Set(headerDetails, "Read the execution, region, media and optional-header fields directly from the opened XEX.");
             info.AddAction("Full info", Glyph.List, (s, e) => XexTool("-l", "Listing XEX info", modifies: false));
             info.Tag = who;
 
@@ -124,6 +132,22 @@ namespace X360GameHack.UI.Pages
             Field(ids, "Title ID", _titleId, setTitle).FillChild = null;
             Field(ids, "Media ID", _mediaId, setMedia).FillChild = null;
             Note(ids, "Tip: search the Media ID on xboxunity.net to find the matching title update.");
+
+            var regionCard = AddCard("Region & Title Update region",
+                "Patch the XEX region mask (Region Free or a specific region) or match a Title Update's Media ID.", Glyph.Globe, mid);
+            regionCard.Add(_currentRegion);
+            foreach (var p in XexFile.RegionPresets) _region.Items.Add(p.Name + " (0x" + p.Mask.ToString("X8") + ")");
+            _region.SelectedIndex = 0;
+            var patchRegion = Btn("Patch region", Glyph.Check, null, BtnKind.Primary);
+            patchRegion.Click += (s, e) => PatchRegion(patchRegion);
+            Field(regionCard, "Target region", _region, patchRegion).FillChild = null;
+            var matchTu = Btn("Match Title Update...", Glyph.Download, null, BtnKind.Secondary,
+                "Pick a Title Update package or .xexp to copy its Media ID and set Region Free.");
+            matchTu.Click += (s, e) => MatchTitleUpdateRegion(matchTu);
+            Buttons(regionCard,
+                Btn("Make Region Free", Glyph.Unlock, () => ApplyRegionMask(null, 0xFFFFFFFFu, "Region Free")),
+                matchTu);
+            Note(regionCard, "Note: binary .xexp deltas still require the matching base executable build. Patching the region/Media ID lets any-region or cross-region updates match.");
 
             Into = AddSection("Advanced", Glyph.Code);
             var bottom = AddColumns(2, 420);
@@ -277,6 +301,88 @@ namespace X360GameHack.UI.Pages
             });
         }
 
+        private void PatchRegion(XButton sender)
+        {
+            int idx = _region.SelectedIndex;
+            if (idx < 0 || idx >= XexFile.RegionPresets.Length) return;
+            var preset = XexFile.RegionPresets[idx];
+            ApplyRegionMask(sender, preset.Mask, preset.Name);
+        }
+
+        private void ApplyRegionMask(XButton sender, uint mask, string label)
+        {
+            if (!HasXex()) return;
+            string path = WorkingFile.Path;
+            var op = WorkingFile.BeginOperation("Patching XEX region");
+            if (op == null) return;
+            Run(sender, "Patching XEX region", async () =>
+            {
+                using (op)
+                {
+                    BackupOnce(path);
+                    await Task.Run(() => XexFile.PatchRegion(path, mask));
+                    Log.Success("Region set to " + label + " (0x" + mask.ToString("X8") + ", header digest updated).");
+                    WorkingFile.Refresh();
+                }
+            });
+        }
+
+        private void MatchTitleUpdateRegion(XButton sender)
+        {
+            if (!HasXex()) return;
+            string tuPath = PickFile("Choose a Title Update package or .xexp", "Title Updates|*.xexp;tu*;TU_*;*.*|All files|*.*");
+            if (tuPath == null) return;
+            string path = WorkingFile.Path;
+            var op = WorkingFile.BeginOperation("Matching Title Update region");
+            if (op == null) return;
+            Run(sender, "Matching Title Update region", async () =>
+            {
+                using (op)
+                {
+                    uint targetMediaId = 0;
+                    await Task.Run(() =>
+                    {
+                        var stfs = StfsPackage.Read(tuPath);
+                        if (stfs != null && stfs.Valid)
+                        {
+                            targetMediaId = stfs.MediaId;
+                            if (targetMediaId == 0)
+                            {
+                                using (var vol = StfsVolume.Open(tuPath))
+                                {
+                                    var xexpEntry = vol.Entries.FirstOrDefault(f => !f.IsDirectory && f.Name.EndsWith(".xexp", StringComparison.OrdinalIgnoreCase));
+                                    if (xexpEntry != null)
+                                    {
+                                        string tmp = Path.Combine(Path.GetTempPath(), "X360GameHack", Guid.NewGuid().ToString("N") + ".xexp");
+                                        Directory.CreateDirectory(Path.GetDirectoryName(tmp));
+                                        try { File.WriteAllBytes(tmp, vol.ReadFile(xexpEntry)); targetMediaId = XexFile.Read(tmp).MediaId; }
+                                        finally { try { File.Delete(tmp); } catch { } }
+                                    }
+                                }
+                            }
+                        }
+                        else
+                        {
+                            targetMediaId = XexFile.Read(tuPath).MediaId;
+                        }
+                    });
+                    if (targetMediaId == 0)
+                    {
+                        Dlg.Warn("No Media ID found", "Could not read a Media ID from " + Path.GetFileName(tuPath) + ".");
+                        return;
+                    }
+                    BackupOnce(path);
+                    await Task.Run(() =>
+                    {
+                        XexFile.PatchRegion(path, 0xFFFFFFFFu);
+                        XexFile.PatchIds(path, null, targetMediaId);
+                    });
+                    Log.Success("Patched XEX to Region Free (0xFFFFFFFF) and Media ID " + targetMediaId.ToString("X8") + ".");
+                    WorkingFile.Refresh();
+                }
+            });
+        }
+
         private void ExportResources()
         {
             if (!HasXex()) return;
@@ -355,6 +461,8 @@ namespace X360GameHack.UI.Pages
             _info.Set("Entry point", x.EntryPoint == 0 ? "" : "0x" + x.EntryPoint.ToString("X8"));
             _info.Set("Load address", x.LoadAddress == 0 ? "" : "0x" + x.LoadAddress.ToString("X8"));
             _info.Set("Image size", x.ImageSize == 0 ? "" : FileSniffer.FormatSize(x.ImageSize));
+            _info.Set("Region", x.Valid ? XexFile.RegionName(x.RegionMask) : "");
+            _currentRegion.Text = x.Valid ? "Current region: " + XexFile.RegionName(x.RegionMask) : "";
             _titleId.Text = x.TitleId == 0 ? "" : x.TitleId.ToString("X8");
             _mediaId.Text = x.MediaId == 0 ? "" : x.MediaId.ToString("X8");
             Body.PerformLayout();

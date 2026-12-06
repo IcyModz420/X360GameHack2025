@@ -164,6 +164,78 @@ namespace X360GameHack.Core.Net
             if (result != 0) throw new InvalidOperationException("The console did not start the package (result 0x" + result.ToString("X8") + ").");
             return result;
         }
+
+        private const uint ExAllocatePoolOrdinal = 17;
+        private const uint ExFreePoolOrdinal = 21;
+        private const uint XexGetModuleHandleOrdinal = 405;
+        private const uint XexLoadImageOrdinal = 409;
+        private const uint XexUnloadImageOrdinal = 417;
+
+        /// <summary>Loads a plugin / module (.xex) on the console via XexLoadImage (xboxkrnl ordinal 409).</summary>
+        public static uint LoadModule(XboxConsole c, string driveOrDevicePath)
+        {
+            if (string.IsNullOrWhiteSpace(driveOrDevicePath)) throw new ArgumentException("Enter the module path on the console.");
+            string device = driveOrDevicePath.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase)
+                ? driveOrDevicePath.Trim()
+                : ConsoleService.DevicePathOf(driveOrDevicePath.Trim());
+            if (device == null) throw new ArgumentException(driveOrDevicePath + " is not on a drive the console can load from (Hdd, Usb0-2, INTUSB / INTMMC, or \\Device\\...).");
+            if (device.Any(ch => ch < 32 || ch > 126) || device.Length > 250) throw new ArgumentException("The module path has unsupported characters.");
+            byte[] pathBytes = System.Text.Encoding.ASCII.GetBytes(device + "\0");
+            uint result = Chain(c, "Loading " + driveOrDevicePath,
+                R(ConsoleRoute.Jrpc2, () => Jrpc.Call(c, Jrpc.Resolve(c, "xboxkrnl.exe", XexLoadImageOrdinal), true, new object[] { pathBytes, 8u, 0u, 0u })),
+                R(ConsoleRoute.Xrpc, () => Xrpc.Call(c, Xrpc.Resolve(c, "xboxkrnl.exe", XexLoadImageOrdinal), pathBytes, 8u, 0u, 0u)),
+                R(ConsoleRoute.Xdrpc, () =>
+                {
+                    var q = new Xdrpc.Request { Module = "xboxkrnl.exe", Ordinal = XexLoadImageOrdinal, System = true };
+                    q.Args.Add(q.Add(pathBytes)); q.Args.Add(8u); q.Args.Add(0u); q.Args.Add(0u);
+                    return Xdrpc.Call(c, q).Value32;
+                }));
+            if (result >= 0x80000000u)
+                throw new InvalidOperationException("XexLoadImage failed (NTSTATUS 0x" + result.ToString("X8") + ").");
+            return result;
+        }
+
+        /// <summary>Finds a loaded module's kernel handle via XexGetModuleHandle (405) and unloads it via XexUnloadImage (417).</summary>
+        public static uint UnloadModule(XboxConsole c, string moduleName)
+        {
+            if (string.IsNullOrWhiteSpace(moduleName)) throw new ArgumentException("Select a loaded module.");
+            byte[] nameBytes = System.Text.Encoding.ASCII.GetBytes(moduleName.Trim() + "\0");
+            return Chain(c, "Unloading " + moduleName,
+                R(ConsoleRoute.Jrpc2, () => UnloadViaCalls(c, moduleName, nameBytes,
+                    (fn, args) => Jrpc.Call(c, fn, true, args),
+                    (mod, ord) => Jrpc.Resolve(c, mod, ord))),
+                R(ConsoleRoute.Xrpc, () => UnloadViaCalls(c, moduleName, nameBytes,
+                    (fn, args) => Xrpc.Call(c, fn, args),
+                    (mod, ord) => Xrpc.Resolve(c, mod, ord))),
+                R(ConsoleRoute.Xdrpc, () => UnloadViaCalls(c, moduleName, nameBytes,
+                    (fn, args) => XdrpcFeatures.Call(c, fn, true, args),
+                    (mod, ord) => XdrpcFeatures.Resolve(c, mod, ord))));
+        }
+
+        private static uint UnloadViaCalls(XboxConsole c, string moduleName, byte[] nameBytes,
+            Func<uint, object[], uint> call, Func<string, uint, uint> resolve)
+        {
+            uint alloc = resolve("xboxkrnl.exe", ExAllocatePoolOrdinal);
+            uint free = resolve("xboxkrnl.exe", ExFreePoolOrdinal);
+            uint getHandle = resolve("xboxkrnl.exe", XexGetModuleHandleOrdinal);
+            uint unload = resolve("xboxkrnl.exe", XexUnloadImageOrdinal);
+            uint buf = call(alloc, new object[] { 16u });
+            if (buf == 0) throw new InvalidOperationException("Could not allocate kernel buffer on console.");
+            try
+            {
+                uint st = call(getHandle, new object[] { nameBytes, buf });
+                if (st >= 0x80000000u)
+                    throw new InvalidOperationException("Module handle not found for " + moduleName + " (0x" + st.ToString("X8") + ").");
+                byte[] mem = c.GetMemory(buf, 4);
+                uint handle = (uint)(mem[0] << 24 | mem[1] << 16 | mem[2] << 8 | mem[3]);
+                if (handle == 0) throw new InvalidOperationException("Module " + moduleName + " returned a null handle.");
+                return call(unload, new object[] { handle });
+            }
+            finally
+            {
+                try { call(free, new object[] { buf }); } catch { }
+            }
+        }
     }
 
     /// <summary>

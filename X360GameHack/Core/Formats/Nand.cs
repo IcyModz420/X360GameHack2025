@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using X360GameHack.Core.Services;
 
 namespace X360GameHack.Core.Formats
 {
@@ -433,7 +434,7 @@ namespace X360GameHack.Core.Formats
             }
             // the patch slots: CF then CG. Older consoles and xeBuild images leave the slot size at 0: the slots are then 64 KB
             // apart (128 KB on big-block flash), as J-Runner and the console take them.
-            uint slotSize = PatchSlotSize != 0 ? PatchSlotSize : (uint)(IsBigBlock ? 0x20000 : 0x10000);
+            uint slotSize = PatchSlotSpan;
             for (int s = 0; s < Math.Max(2, (int)PatchSlotCount); s++)
             {
                 long at = PatchSlotAddress + (long)s * slotSize;
@@ -449,6 +450,8 @@ namespace X360GameHack.Core.Formats
 
         static uint Align16(uint v) => (v + 15) & ~15u;
 
+        private uint PatchSlotSpan => PatchSlotSize != 0 ? PatchSlotSize : (uint)(IsBigBlock ? 0x20000 : 0x10000);
+
         public NandBootloader Stage(string name) => Bootloaders.FirstOrDefault(b => b.Name == name);
 
         /// <summary>A stage's bytes as stored (its size rounded up to 16 bytes, as J-Runner extracts it).</summary>
@@ -459,6 +462,45 @@ namespace X360GameHack.Core.Formats
             var b = new byte[len];
             Buffer.BlockCopy(Data, stage.Offset, b, 0, len);
             return b;
+        }
+
+        // The CF header describes the rest of its CG as 16 KiB units, even on large-block NANDs.
+        // Use the remapped logical data, just as for boot stages and flash filesystem files.
+        internal byte[] ReadKernelPatch(IReadOnlyList<NandDecryptedStage> chain, int slot, out NandBootloader stage)
+        {
+            const int mapCountOffset = 0x30, mapOffset = 0x32, mapEnd = 0x21C;
+            const int patchKeyOffset = 0x330;
+            stage = Bootloaders.FirstOrDefault(b => b.Slot == slot && (b.Magic == "CG" || b.Magic == "SG"));
+            var loader = chain.FirstOrDefault(s => s.Stage.Slot == slot && (s.Stage.Magic == "CF" || s.Stage.Magic == "SF"));
+            if (stage == null || loader == null || stage.Build != loader.Stage.Build)
+                throw new InvalidDataException(UiLanguage.Text("This slot does not contain a complete dashboard update."));
+
+            const int minimumPatchSize = 0x50;
+            if (loader.Data.Length < patchKeyOffset + 0x10 || stage.Size < minimumPatchSize || stage.Size > Data.Length)
+                throw new InvalidDataException(UiLanguage.Text("The dashboard update has invalid size fields."));
+            int size = (int)Align16(stage.Size);
+            long slotEnd = (long)loader.Stage.Offset + PatchSlotSpan;
+            long firstLength = Math.Min(size, slotEnd - stage.Offset);
+            if (firstLength < 0x20 || stage.Offset + firstLength > Data.Length || U32(loader.Data, 0x1C) != size)
+                throw new InvalidDataException(UiLanguage.Text("The dashboard update has invalid size fields."));
+
+            int first = (int)firstLength;
+            int units = (size - first + SmallBlockData - 1) / SmallBlockData;
+            if (units != U16(loader.Data, mapCountOffset) || units > (mapEnd - mapOffset) / 2)
+                throw new InvalidDataException(UiLanguage.Text("The dashboard update has an invalid flash block map."));
+
+            var packed = new byte[size];
+            Buffer.BlockCopy(Data, stage.Offset, packed, 0, first);
+            for (int i = 0, written = first; i < units; i++)
+            {
+                int offset = U16(loader.Data, mapOffset + 2 * i) * SmallBlockData;
+                int length = Math.Min(SmallBlockData, size - written);
+                if (offset == 0 || offset > Data.Length - length)
+                    throw new InvalidDataException(UiLanguage.Text("The dashboard update has an invalid flash block map."));
+                Buffer.BlockCopy(Data, offset, packed, written, length);
+                written += length;
+            }
+            return Unwrap(packed, Part(loader.Data, patchKeyOffset, 0x10), 0x10);
         }
 
         // ================================================================ board

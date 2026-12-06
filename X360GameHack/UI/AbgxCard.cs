@@ -27,6 +27,8 @@ namespace X360GameHack.UI
         private readonly XCheck _subFolders = new XCheck("Include sub-folders", false, "--rec: images in folders below it are checked too.");
         private readonly XTextBox _match = new XTextBox("e.g. *.iso,*.000  (empty: every file)") { Width = Theme.S(240) };
         private readonly XCombo _drive = new XCombo { Width = Theme.S(140) };
+        private readonly TextBlock _dvdNote = new TextBlock(
+            UiLanguage.Text("Checks a disc in a Windows DVD drive. AutoFix is available for disc image files."), Theme.Small, Theme.TextDim);
         private HStack _fileRow, _folderRow, _matchRow, _driveRow;
         private readonly Segmented _output = new Segmented("Show the report here", "In its own window");
         private readonly TextBlock _setup = new TextBlock("", Theme.Small, Theme.TextDim) { Flags = TextFormatFlags.WordBreak };
@@ -82,6 +84,7 @@ namespace X360GameHack.UI
             _matchRow.FillChild = null;
             _driveRow = PageBase.Field(this, "Drive", _drive, new XButton("Refresh", Glyph.Refresh, BtnKind.Ghost, (s, e) => FillDrives()));
             _driveRow.FillChild = null;
+            Add(_dvdNote);
             PageBase.Field(this, "Report", _output).FillChild = null;
             _folder.Text = s0.AbgxFolder ?? "";
             _subFolders.Checked = s0.AbgxSubFolders;
@@ -255,7 +258,8 @@ namespace X360GameHack.UI
             int k = _inputKind.SelectedIndex;
             _fileRow.Visible = k == 0;
             _folderRow.Visible = _matchRow.Visible = k == 1;
-            _driveRow.Visible = k == 2;
+            _driveRow.Visible = _dvdNote.Visible = k == 2;
+            _fix.Enabled = k != 2 && _cts == null;
             if (k == 0 && _input.Text.Length == 0 && (WorkingFile.Has(WorkingFileKind.Iso) || WorkingFile.Has(WorkingFileKind.Xex))) _input.Text = WorkingFile.Path;
             Parent?.PerformLayout();
         }
@@ -518,9 +522,9 @@ namespace X360GameHack.UI
             finally
             {
                 _cts.Dispose(); _cts = null;
-                _stop.Enabled = false; _verify.Enabled = _fix.Enabled = _runButton.Enabled = true;
+                _stop.Enabled = false; _verify.Enabled = _runButton.Enabled = true;
                 _reportButtons.Visible = _lastReport != null;
-                Parent?.PerformLayout();
+                ShowInput();
             }
         }
 

@@ -8,8 +8,8 @@ CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "DiskReaderLauncher.manifest"
 #endif
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 4,0,0,0
- PRODUCTVERSION 4,0,0,0
+ FILEVERSION 4,1,1,0
+ PRODUCTVERSION 4,1,1,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -22,11 +22,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "IcyModz420"
             VALUE "FileDescription", "X360GameHack Disk Reader"
-            VALUE "FileVersion", "4.0.0.0"
+            VALUE "FileVersion", "4.1.1.0"
             VALUE "InternalName", "X360GameHack.DiskReader"
             VALUE "OriginalFilename", "X360GameHack.DiskReader.exe"
             VALUE "ProductName", "X360GameHack 2026"
-            VALUE "ProductVersion", "4.0.0.0"
+            VALUE "ProductVersion", "4.1.1.0"
         END
     END
     BLOCK "VarFileInfo"

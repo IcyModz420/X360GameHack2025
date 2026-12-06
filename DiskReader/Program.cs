@@ -57,8 +57,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: System.Reflection.AssemblyTitle("X360GameHack Disk Reader")]
 [assembly: System.Reflection.AssemblyDescription("Read-only access to Xbox-formatted disks for X360GameHack")]
 [assembly: System.Reflection.AssemblyProduct("X360GameHack 2026")]
-[assembly: System.Reflection.AssemblyVersion("4.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("4.1.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.1.1.0")]
 [assembly: ComVisible(false)]
 
 namespace X360GameHack.DiskReader

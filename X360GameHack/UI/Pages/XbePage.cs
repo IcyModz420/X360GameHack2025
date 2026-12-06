@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -108,7 +108,7 @@ namespace X360GameHack.UI.Pages
 
             // xemu plays original Xbox disc images (it used to sit on the Emulators page, now the Xenia page)
             var xemu = AddCard("xemu (original Xbox)", "Plays the game in xemu - its folder becomes the disc image xemu needs (xemu keeps its own BIOS / MCPX / HDD setup).", Glyph.Game);
-            var xemuPath = new XTextBox(@"Path to xemu.exe") { Text = AppSettings.Current.XemuPath };
+            var xemuPath = new XTextBox(@"Path to xemu.exe") { Text = Tools.Xemu };
             xemuPath.TextChanged += (o, e) => { AppSettings.Current.XemuPath = xemuPath.Text.Trim(); AppSettings.Save(); };
             Field(xemu, null, xemuPath, Btn("", Glyph.FolderOpen, () => { var f = PickFile("Locate xemu", "xemu|xemu*.exe|Programs|*.exe"); if (f != null) xemuPath.Text = f; }));
             Buttons(xemu,

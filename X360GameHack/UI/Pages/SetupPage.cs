@@ -75,11 +75,24 @@ namespace X360GameHack.UI.Pages
                 "Upper-case TU_ title updates go to <USB>:\\Cache (handled automatically).\n" +
                 "3. Extracted games (folders with default.xex) can go anywhere, e.g. <USB>:\\Games\\<Game>. Add that folder as a scan path in Aurora / FSD.\n" +
                 "4. Put launch.ini on the root of the USB or Hdd:. To use XBDM features, add xbdm.xex as a plugin and reboot.\n" +
-                "5. Files over 4GB cannot be stored on FAT32 - convert the game (a disc image, or its folder with default.xex) to Games on Demand on the Xbox ISOs page (Convert tab) instead: its data files are at most 170 MB each.");
+                "5. Files over 4GB cannot be stored on FAT32. Use Convert 360 Game to turn the disc image or game folder into Games on Demand.");
 
             ShowTarget();
             // the ini editor lives here as a tab instead of having its own entry in the sidebar
             AddPageSection("INI Editor", Glyph.Settings, new IniPage());
+
+            Into = AddSection("Original Xbox", Glyph.Game);
+            var original = AddCard("Original Xbox storage", "Browse a FATX drive or disk image, copy game saves, or open the console's FTP folders.", Glyph.Hdd);
+            Buttons(original,
+                Btn("Install OGX save to image...", Glyph.Upload, InstallOgSaveToImage, BtnKind.Primary, "Puts an extracted Original Xbox save folder (such as \"4541000d - Black\") into E:\\UDATA on a writable FATX drive image."),
+                Btn("Drive Explorer", Glyph.Hdd, () => MainForm.Instance.Navigate(typeof(DriveExplorerPage))),
+                Btn("Browse game saves...", Glyph.Save, () =>
+                {
+                    MainForm.Instance.Navigate(typeof(DriveExplorerPage));
+                    MainForm.Instance.GetPage<DriveExplorerPage>().ShowSaves();
+                }),
+                Btn("FTP", Glyph.Network, () => MainForm.Instance.Navigate(typeof(FtpPage))),
+                Btn("xemu", Glyph.Game, () => MainForm.Instance.Navigate(typeof(XemuPage))));
         }
 
         public override void OnActivated()
@@ -207,5 +220,38 @@ namespace X360GameHack.UI.Pages
             });
         }
 
+        private void InstallOgSaveToImage()
+        {
+            string saveFolder = PickFolder("Choose the Original Xbox save folder (e.g. \"4541000d - Black\")");
+            if (saveFolder == null) return;
+            string imagePath = PickFile("Choose a writable Original Xbox FATX drive image (.img / .bin / .raw)", "Disk images|*.img;*.bin;*.raw;*.dd|All files|*.*");
+            if (imagePath == null) return;
+            if (Qcow2ImageStream.IsImage(imagePath))
+            {
+                Dlg.Warn("QCOW2 is read-only", "QCOW2 images cannot be written directly. Use a raw FATX image (.img / .bin) or FTP into xemu.");
+                return;
+            }
+            var cts = new CancellationTokenSource();
+            Run(null, "Installing Original Xbox save", async () =>
+            {
+                using (Status.Begin("Installing Original Xbox save into E:\\UDATA", cts))
+                {
+                    var result = await Task.Run(() =>
+                    {
+                        var vols = FatxVolume.OpenImage(imagePath, true);
+                        try
+                        {
+                            var eVol = vols.FirstOrDefault(v => !v.BigEndian && v.Name.StartsWith("E:", StringComparison.OrdinalIgnoreCase))
+                                    ?? vols.FirstOrDefault(v => !v.BigEndian);
+                            if (eVol == null) throw new InvalidOperationException("No writable Original Xbox E: FATX partition was found in that image.");
+                            return OgSavesView.PutIn(eVol, saveFolder, cts.Token);
+                        }
+                        finally { foreach (var v in vols) v.Dispose(); }
+                    }, cts.Token);
+                    Log.Success("Installed " + result.Added.Count + " Original Xbox save item(s) into " + Path.GetFileName(imagePath) +
+                                (result.Kept.Count > 0 ? " (" + result.Kept.Count + " already present, left untouched)." : "."));
+                }
+            });
+        }
     }
 }

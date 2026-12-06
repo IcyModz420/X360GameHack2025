@@ -100,6 +100,11 @@ namespace X360GameHack.UI.Pages
             Add(prow, "Sign in to selected", Glyph.Check, BtnKind.Primary, SignInSelected, "Xenia signs in to the selected profile when a game starts - its saves are the ones the game sees.");
             Add(prow, "Create a profile...", Glyph.Add, BtnKind.Secondary, CreateProfile, "A new offline profile, made exactly the way Xenia's own Create Profile makes it.");
             Add(prow, "Add a profile...", Glyph.OpenFile, BtnKind.Secondary, AddProfile, "Console profile files (or a .zip / .rar holding them) - unpacked as Xenia's own installer does.");
+            Add(prow, "Profiles on an Xbox drive...", Glyph.Hdd, BtnKind.Secondary, () =>
+            {
+                MainForm.Instance.Navigate(typeof(DriveExplorerPage));
+                MainForm.Instance.GetPage<DriveExplorerPage>().ShowProfiles();
+            }, "Find profiles on the Xbox 360 drive open in Drive Explorer and add a selected profile to Xenia.");
             pbar.Add(prow);
             pbar.Add(_profilesWhere);
             _profilesTab.Add(pbar);

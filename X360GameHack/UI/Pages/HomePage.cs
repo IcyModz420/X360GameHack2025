@@ -34,7 +34,7 @@ namespace X360GameHack.UI.Pages
             var cols = AddColumns(3, 260);
             Tile(cols, Glyph.Disc, "Bulk extract ISOs", "Extract many XISOs and auto-patch every XEX for RGH or devkit.", typeof(IsoPage), () => MainForm.Instance.GetPage<IsoPage>()?.ShowBulk());
             Tile(cols, Glyph.Network, "Neighborhood", "Browse, upload and launch over XBDM with drag & drop.", typeof(NeighborhoodPage));
-            Tile(cols, Glyph.Memory, "Peek Poker", "Read, write and freeze live console memory.", typeof(PeekPokePage));
+            Tile(cols, Glyph.Memory, "Cheat Engine", "Read, write and freeze live console memory.", typeof(PeekPokePage));
             Tile(cols, Glyph.Usb, "Install to USB / console", "Drop GOD, XBLA, DLC, TUs and saves - they go to the right Content folder.", typeof(SetupPage));
             Tile(cols, Glyph.Hdd, "Xbox hard drives", "Original Xbox and Xbox 360 drives: every partition, files and saves - drag files out to Windows.", typeof(DriveExplorerPage));
             Tile(cols, Glyph.Game, "Original Xbox games", "Play them in xemu, and read or patch an XBE: Title ID, region, RAM.", typeof(XbePage));

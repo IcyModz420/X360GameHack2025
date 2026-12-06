@@ -165,20 +165,27 @@ namespace X360GameHack.Core.Services
         {
             var list = new List<DiskInfo>();
             int sys = SystemDiskNumber();
-            using (var q = new ManagementObjectSearcher("SELECT Index, Model, Size, InterfaceType, Partitions FROM Win32_DiskDrive"))
-                foreach (ManagementObject d in q.Get())
-                {
-                    var info = new DiskInfo
+            try
+            {
+                using (var q = new ManagementObjectSearcher("SELECT Index, Model, Size, InterfaceType, Partitions FROM Win32_DiskDrive"))
+                    foreach (ManagementObject d in q.Get())
                     {
-                        Index = Convert.ToInt32(d["Index"]),
-                        Model = (d["Model"] as string ?? "").Trim(),
-                        Interface = d["InterfaceType"] as string ?? "",
-                        Size = d["Size"] == null ? 0 : Convert.ToInt64(d["Size"]),
-                        Partitions = d["Partitions"] == null ? 0 : Convert.ToInt32(d["Partitions"])
-                    };
-                    info.IsSystem = info.Index == sys || sys < 0 && info.Index == 0;
-                    list.Add(info);
-                }
+                        var info = new DiskInfo
+                        {
+                            Index = Convert.ToInt32(d["Index"]),
+                            Model = (d["Model"] as string ?? "").Trim(),
+                            Interface = d["InterfaceType"] as string ?? "",
+                            Size = d["Size"] == null ? 0 : Convert.ToInt64(d["Size"]),
+                            Partitions = d["Partitions"] == null ? 0 : Convert.ToInt32(d["Partitions"])
+                        };
+                        info.IsSystem = info.Index == sys || sys < 0 && info.Index == 0;
+                        list.Add(info);
+                    }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Physical disk enumeration unavailable: " + ex.Message);
+            }
             list.Sort((a, b) => a.Index.CompareTo(b.Index));
             return list;
         }

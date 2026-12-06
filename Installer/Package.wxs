@@ -36,6 +36,8 @@
     <Component Id="StartMenu" Directory="ShortcutFolder" Guid="9E2F5B1C-4A7D-4C3E-8B6F-2D1A0C9E8F57">
       <Shortcut Id="AppShortcut" Name="X360GameHack 2026" Description="Xbox / Xbox 360 game and console toolbox"
                 Target="[INSTALLFOLDER]X360GameHack.exe" WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut Id="LaunchDiagnosticShortcut" Name="Diagnose X360GameHack launch"
+                Target="[INSTALLFOLDER]Diagnose Launch.cmd" WorkingDirectory="INSTALLFOLDER" />
       <RemoveFolder Id="RemoveShortcutFolder" On="uninstall" />
       <RegistryValue Root="HKLM" Key="Software\X360GameHack" Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
     </Component>

@@ -27,7 +27,7 @@ namespace X360GameHack.UI.Pages
         public ListViewItem Item;
     }
 
-    public sealed partial class IsoPage
+    public partial class IsoPage
     {
         private VStack _convertTab;
         private readonly ListView _cvList = ListStyle.Create(("Game", 260), ("Title ID", 84), ("Disc", 54), ("From", 120), ("Size", 84), ("Status", 320));
@@ -70,10 +70,7 @@ namespace X360GameHack.UI.Pages
         {
             var s = AppSettings.Current;
             Into = _convertTab = AddSection("Convert", Glyph.Package);
-            var card = AddCard("Convert games",
-                "ISO2God and god2iso built in, and more: any form of a game to any other. Add disc images, Games on Demand packages (the file next to its .data folder) or games in their " +
-                "XEX version (an extracted folder with default.xex, or default.xbe for an original Xbox game) - mixed as you like - choose what they become, and Convert all. " +
-                "The name, IDs and picture come from the game itself; double-click one to change them. Every block is hashed and every result checked before it is reported done. The originals are only read.", Glyph.Package);
+            var card = AddCard("Convert games", "Add games, choose an output format, then select Convert all.", Glyph.Package);
             card.AddAction("Add images", Glyph.Add, (o, e) => { var f = PickFiles("Add disc images", "Disc images|*.iso;*.xiso;*.000|All files|*.*"); if (f != null) AddGodImages(f); });
             card.AddAction("Add packages", Glyph.Package, (o, e) => { var f = PickFiles("Add Games on Demand packages (the file without an extension next to its .data folder)"); if (f != null) AddGodImages(f); });
             card.AddAction("Add game folders", Glyph.Folder, (o, e) => { var d = PickFolder("Add a game folder (XEX version: default.xex or default.xbe in it), or a folder holding images, packages and game folders"); if (d != null) AddGodImages(new[] { d }); });
@@ -143,15 +140,13 @@ namespace X360GameHack.UI.Pages
             // ---- to a disc image
             _cvLayout.SelectedIndex = s.GodIsoLayout == 1 ? 1 : 0;
             Field(_cvIsoOpts, "From packages", _cvLayout).FillChild = null;
-            Note(_cvIsoOpts, "Microsoft's own packages leave out the empty stretch between the disc's header and its first file. Compact (what god2iso writes) closes it - the folder tables get new sector numbers - " +
-                             "and puts a fresh lead-in in the first 64 KB; Every sector in place puts each block back where it was. A game folder is built as extract-xiso -c builds it; an image (or a package " +
-                             "whose XEX is patched) is rewritten as extract-xiso -r does, every file packed.");
+            Tip.Set(_cvLayout, "Compact packs files together. Every sector in place restores blocks at their original disc positions.");
             _cvFix.Checked = s.GodIsoFixCreateIsoGood;
             _cvStealth.Checked = s.ConvertStealthPatch;
             var isoChecks = new WrapPanel();
             isoChecks.Add(_cvFix); isoChecks.Add(_cvStealth);
             _cvIsoOpts.Add(isoChecks);
-            Note(_cvIsoOpts, GameConvert.MadeHereNote, Theme.Warning);
+            Tip.Set(_cvStealth, GameConvert.MadeHereNote);
             card.Add(_cvIsoOpts);
 
             // ---- to a folder

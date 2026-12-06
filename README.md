@@ -1,6 +1,6 @@
 X360GameHack 2025-2026
 
-Version 4.0.0 is out - the biggest update yet. Stay tuned here, more coming soon:
+Version 4.1.1 is out — bundled xemu, CoD FastFiles & Asset Packs, full 9-language UI & Q&A, Flash kernel extraction, Original Xbox storage tools, and Windows 11 / Wine fixes. Stay tuned here, more coming soon:
 
 https://www.youtube.com/@IcyModz420
 
@@ -27,12 +27,22 @@ About the BETA and BRICKS POSSIBLE labels:
 - The red BRICKS POSSIBLE label sits on Flash Dumps. Writing a NAND can brick a console. I have plenty of consoles to test on, but with everything else going on I haven't had the time to test the flash tabs yet. Everything there works on a copy and never changes your original dump - keep it as your backup, and only flash a console that is yours.
 - The full list of what is tested is in TESTING.md, which comes with the program.
 
+Linux with Wine:
+----------------------------------------------------
+- Run the portable build with Wine as a regular Linux user. The desktop window and CoD XMem extraction were verified on 64-bit Kali Linux with Wine 10.0 and Wine Mono 9.4.0. See TESTING.md for the current coverage.
+
 Home: (Production Complete)
 ----------------------------------------------------
 ![Home](docs/screenshots/01-home.png)
 
 - Drop any file - XEX, package, save, ISO, XBE or a whole Xbox drive image - and it opens in the right tab.
 - Quick tiles for everything you use most, and your recent files.
+- Change the interface language in Settings. English is the default. French, Italian, German, Spanish, Japanese, Russian, Portuguese, and Simplified Chinese are available.
+
+CoD Asset Packs:
+----------------------------------------------------
+- Open `.xmem` directly, select the entry, and choose **Extract decoded…** to save the raw data. Use the source stream's LZX window size. Ghosts and Modern Warfare 3 image packs use 512 KiB. Black Ops II IPAK chunks use 128 KiB.
+- Extract Ghosts PAK, Modern Warfare 2 and 3 image PAK, and Black Ops II IPAK entries, or save a copy with a texture replaced. Streamed textures must fit the original packed slot. XMem edits use the installed Xbox 360 SDK. In-game playback of edited packs is still BETA.
 
 XEX Tool: (Production Complete)
 ----------------------------------------------------
@@ -102,10 +112,12 @@ Drive Explorer: (Production Complete)
 ![Drive Explorer partitions](docs/screenshots/11b-drive-explorer-partitions.png)
 
 - Open Xbox 360 and original Xbox hard drives right on your PC - a drive connected by SATA or USB, or a drive image.
+- Select **Mount in Windows** to open the drive read-only in File Explorer. A multi-partition disk shows each partition as a folder. **Unmount Windows drive** releases the drive letter. This BETA feature requires [WinFsp 2026](https://winfsp.dev/).
 - Every partition of the drive on one tab, with how much is free. Original Xbox drives open on F:.
 - Read and write both kinds: drag files out to Windows, drop files in, rename, delete and make folders. Every change to a real drive is saved in an undo journal first, so Undo changes can put the drive back exactly.
 - Saves on original Xbox and Xbox 360 drives, Find, Properties, recover deleted files, back up the whole drive, and Safely remove.
 - Play in Xenia or xemu straight from the drive.
+- xemu Setup can reuse paths from an existing xemu configuration. Browse game saves and Browse Xbox profiles use the configured disk.
 - Tested on 2 live drives: one formatted in an Xbox 360 and used on an RGH, and a 1 TB drive formatted with FATXplorer from a TSOP'd original Xbox.
 
 Neighborhood:

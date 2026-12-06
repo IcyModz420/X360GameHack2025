@@ -40,7 +40,8 @@ namespace X360GameHack.UI.Pages
         private bool _catLoaded, _catBusy;
 
         // ---- tab 1: use game mods
-        private readonly XCombo _gameCombo = new XCombo { Width = Theme.S(340) };
+        private readonly SectionTabs _gameTabs = new SectionTabs();
+        private readonly List<GameModKind> _games = new List<GameModKind>();
         private readonly XTextBox _find = new XTextBox("Find an option, e.g. gravity") { Width = Theme.S(260) };
         private readonly TextBlock _gameNote = new TextBlock("", Theme.Small, Theme.TextDim) { Height = Theme.S(20) };
         private readonly ListView _groups = ListStyle.Create(("Group", 300));
@@ -80,34 +81,33 @@ namespace X360GameHack.UI.Pages
             // ------------------------------------------------------------ 1. game mods
             Into = AddSection("Game mods", Glyph.Game);
             var pick = AddCard("Game", null, Glyph.Game);
-            var row = Field(pick, "Mod for", _gameCombo, _find);
+            pick.Add(_gameTabs);
+            var row = Field(pick, "Find an option", _find);
             row.FillChild = null;
             pick.Add(_gameNote);
-            _gameCombo.SelectedIndexChanged += (s, e) => { FillGroups(); };
+            _gameTabs.SelectedChanged += (s, e) => { _find.Text = ""; FillGroups(); };
             _find.TextChanged += (s, e) => FillOptions();
 
-            var cols = AddColumns(3, 300);
-            var g = AddCard("1.  Group", null, Glyph.List, cols);
-            _groups.Height = Theme.S(330); _groups.MultiSelect = false;
+            var cols = AddColumns(2, 350);
+            var g = AddCard("Options", null, Glyph.List, cols);
+            _groups.Height = Theme.S(100); _groups.MultiSelect = false;
             FitColumns(_groups);
             _groups.SelectedIndexChanged += (s, e) => FillOptions();
             g.Add(_groups);
 
-            var o = AddCard("2.  Option", null, Glyph.Check, cols);
             _options.Height = Theme.S(330); _options.MultiSelect = false;
             FitColumns(_options, Theme.S(76));
             _options.SelectedIndexChanged += (s, e) => ShowOption();
             _options.DoubleClick += (s, e) => ApplyOption(true);
-            o.Add(_options);
+            g.Add(_options);
 
-            var d = AddCard("3.  Set and apply", null, Glyph.Play, cols);
+            var d = AddCard("Selected option", null, Glyph.Play, cols);
             d.Add(_optName);
             d.Add(_optDoes);
             d.Add(_inputs);
             _apply = Btn("Apply", Glyph.Play, () => ApplyOption(true), BtnKind.Primary, "Sends this option to the game that is running on the console (or in Xenia, for options that only write memory).");
             _off = Btn("Turn off", Glyph.Cancel, () => ApplyOption(false), tip: "Puts back what this option changed. Only options with an \"off\" have this.");
             Buttons(d, _apply, _off);
-            Note(d, "Values are written over XBDM. An option that runs a game command needs the JRPC2 or XRPC plugin on the console. A mod only applies while its own game is running.", Theme.TextDim);
 
             // ------------------------------------------------------------ 2. mod files
             _filesTab = AddSection("My mod files", Glyph.Package); Into = _filesTab;
@@ -142,7 +142,13 @@ namespace X360GameHack.UI.Pages
             Into = null;
             if (OwnerKey.Available) AddPageSection("Mod Maker", Glyph.Wrench, new ModMakerPage());
 
-            ModManager.Changed += () => { if (IsHandleCreated) BeginInvoke((Action)(() => { Fill(); FillCatalog(); })); };
+            Action changed = () => { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => { Fill(); FillCatalog(); })); };
+            ModManager.Changed += changed;
+            Disposed += (s, e) =>
+            {
+                ModManager.Changed -= changed;
+                foreach (var item in _gameTabs.Items) item.Panel.Dispose();
+            };
             ModManager.Scan();
             Fill();
         }
@@ -165,23 +171,26 @@ namespace X360GameHack.UI.Pages
 
         private void FillGameMods()
         {
-            string keep = _gameCombo.SelectedItem?.ToString();
-            _gameCombo.Items.Clear();
-            foreach (var g in GameMods.All) _gameCombo.Items.Add(g.Game);
-            if (_gameCombo.Items.Count > 0) _gameCombo.SelectedIndex = Math.Max(0, _gameCombo.Items.IndexOf(keep ?? ""));
-            _gameNote.Text = _gameCombo.Items.Count == 0
-                ? "No game mod is loaded yet. Free mods in the mods folder load by themselves; unlock paid ones on the \"My mod files\" tab."
-                : "";
-            FillGroups();
+            string keep = SelectedGameMod()?.Game;
+            foreach (var item in _gameTabs.Items) item.Panel.Dispose();
+            _gameTabs.ClearTabs();
+            _games.Clear();
+            _games.AddRange(GameMods.All);
+            foreach (var game in _games) _gameTabs.AddTab(game.Game, null, new Panel());
+            _gameTabs.Visible = _games.Count > 0;
+            int selected = Math.Max(0, _games.FindIndex(g => g.Game == keep));
+            if (selected == _gameTabs.SelectedIndex) FillGroups();
+            else _gameTabs.SelectedIndex = selected;
         }
 
-        private GameModKind SelectedGameMod() => _gameCombo.SelectedIndex < 0 ? null : GameMods.All.FirstOrDefault(g => g.Game == (string)_gameCombo.SelectedItem);
+        private GameModKind SelectedGameMod() => _games.Count == 0 ? null : _games[_gameTabs.SelectedIndex];
 
         private const string AllGroups = "All options";
 
         private void FillGroups()
         {
             var kind = SelectedGameMod();
+            _gameNote.Text = kind == null ? "Add or unlock game mods on the My mod files tab." : kind.Notes ?? "";
             _groups.BeginUpdate();
             _groups.Items.Clear();
             if (kind != null)
@@ -189,7 +198,6 @@ namespace X360GameHack.UI.Pages
                 _groups.Items.Add(new ListViewItem(AllGroups + "  (" + kind.Options.Count + ")") { Tag = null });
                 foreach (string name in kind.Groups)
                     _groups.Items.Add(new ListViewItem((name.Length == 0 ? "General" : name) + "  (" + kind.Options.Count(x => (x.Group ?? "") == name) + ")") { Tag = name });
-                if (!string.IsNullOrEmpty(kind.Notes)) _gameNote.Text = kind.Notes;
             }
             _groups.EndUpdate();
             if (_groups.Items.Count > 1) _groups.Items[1].Selected = true; else if (_groups.Items.Count == 1) _groups.Items[0].Selected = true;
@@ -220,7 +228,7 @@ namespace X360GameHack.UI.Pages
 
         private GameModOption SelectedOption() => _options.SelectedItems.Count > 0 ? (GameModOption)_options.SelectedItems[0].Tag : null;
 
-        private string Key(GameModOption opt, string input) => (_gameCombo.SelectedItem ?? "") + "|" + opt.Name + "|" + (opt.Group ?? "") + "|" + input;
+        private string Key(GameModOption opt, string input) => (SelectedGameMod()?.Game ?? "") + "|" + opt.Name + "|" + (opt.Group ?? "") + "|" + input;
 
         /// <summary>Shows the selected option: what it does and a box for each value it needs.</summary>
         private void ShowOption()

@@ -17,6 +17,7 @@ namespace X360GameHack.UI
     public sealed class GameSaveCard : Card
     {
         private readonly ListView _list = ListStyle.Create(("Value", 520), ("Now", 190), ("Was", 120));
+        private readonly SectionTabs _groupTabs = new SectionTabs { Visible = false };
         private readonly TextBlock _state = new TextBlock("", Theme.Small, Theme.TextDim) { Height = Theme.S(38), Flags = TextFormatFlags.WordBreak };
         private readonly XTextBox _filter = new XTextBox("Filter - for example kills, angola, intel, storypoints", false, true);
         private readonly XCombo _group = new XCombo { Width = Theme.S(230) };
@@ -40,6 +41,13 @@ namespace X360GameHack.UI
             _list.DoubleClick += (s, e) => EditSelected();
             _list.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; EditSelected(); } };
             Add(_state);
+            Add(_groupTabs);
+            _groupTabs.SelectedChanged += (s, e) =>
+            {
+                if (_filling) return;
+                if (_groupTabs.SelectedIndex >= 0 && _groupTabs.SelectedIndex < _group.Items.Count)
+                    _group.SelectedIndex = _groupTabs.SelectedIndex;
+            };
             var top = new HStack { Height = Theme.S(34) };
             top.Add(_group); top.Add(_filter); top.Add(_onlySet);
             top.FillChild = _filter;
@@ -54,7 +62,12 @@ namespace X360GameHack.UI
             _write = row.Add(new XButton("Write into the save", Glyph.Save, BtnKind.Primary, (s, e) => Write()));
             Add(row);
             _filter.TextChanged += (s, e) => Fill();
-            _group.SelectedIndexChanged += (s, e) => Fill();
+            _group.SelectedIndexChanged += (s, e) =>
+            {
+                if (!_filling && _group.SelectedIndex >= 0 && _group.SelectedIndex < _groupTabs.Items.Count() && _groupTabs.SelectedIndex != _group.SelectedIndex)
+                    _groupTabs.SelectedIndex = _group.SelectedIndex;
+                Fill();
+            };
             _onlySet.CheckedChanged += (s, e) => Fill();
             Load(null);
         }
@@ -87,14 +100,23 @@ namespace X360GameHack.UI
             }
             _filling = true;
             _group.Items.Clear(); _action.Items.Clear();
+            foreach (var t in _groupTabs.Items) t.Panel.Dispose();
+            _groupTabs.ClearTabs();
             if (_stats != null)
             {
                 _group.Items.Add("All groups");
-                foreach (string g in _stats.Fields.Select(f => f.Group).Distinct()) _group.Items.Add(g);
+                _groupTabs.AddTab("All groups", null, new Panel());
+                foreach (string g in _stats.Fields.Select(f => f.Group).Distinct())
+                {
+                    _group.Items.Add(g);
+                    _groupTabs.AddTab(g, null, new Panel());
+                }
                 _group.SelectedIndex = 0;
+                _groupTabs.SelectedIndex = 0;
                 foreach (var a in _kind.Actions) _action.Items.Add(a.Name);
                 if (_action.Items.Count > 0) _action.SelectedIndex = 0;
             }
+            _groupTabs.Visible = _stats != null && _groupTabs.Items.Count() > 1;
             _filling = false;
             foreach (Control c in Controls) if (c != _state) c.Enabled = _stats != null;
             if (_stats == null) { _list.Items.Clear(); _state.Text = why; return; }

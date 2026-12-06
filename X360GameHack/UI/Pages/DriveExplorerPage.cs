@@ -32,6 +32,8 @@ namespace X360GameHack.UI.Pages
         private readonly Stack<(uint Cluster, string Name)> _stack = new Stack<(uint, string)>();
         private List<FatxVolume> _open = new List<FatxVolume>();
         private FatxVolume _vol;
+        private FatxWindowsMount _windowsMount;
+        private readonly XButton _mountWindows, _unmountWindows;
         private readonly SaveBrowser _saves = new SaveBrowser("No drive open",
             "Open an Xbox 360 hard-drive image or a physical Xbox drive above - every profile's saves on it are listed here with their games.");
         private VStack _savesTab;
@@ -47,6 +49,7 @@ namespace X360GameHack.UI.Pages
         }
         private bool _savesScanned;
         private string _imagePath;      // the image file that is open (null for a physical drive)
+        private bool _qcowImage;
         private bool _writable;
         // work that uses the open drive in the background - reading it, writing it (also counted in _writing), or Windows
         // copying files off it after a drag (also in _dragOuts): while any runs, the drive is not let go (no other image or
@@ -125,6 +128,15 @@ namespace X360GameHack.UI.Pages
         private ElevatedDiskStream _diskStream;
 
         public void ShowSaves() => ShowSection(_savesTab);
+        public void ShowProfiles() => ShowSection(_driveProfilesTab);
+
+        private VStack _driveProfilesTab, _driveUpdatesTab;
+        private readonly ListView _driveProfiles = ListStyle.Create(("Profile", 200), ("Profile ID", 170), ("Partition", 150), ("Path", 340));
+        private readonly ListView _driveUpdates = ListStyle.Create(("Game", 220), ("Update", 90), ("Media ID", 120), ("Partition", 150), ("Path", 330));
+        private readonly TextBlock _driveProfileStatus = new TextBlock();
+        private readonly TextBlock _driveUpdateStatus = new TextBlock();
+        private XButton _addDriveProfile;
+        private bool _scanningProfiles, _scanningUpdates;
 
         /// <summary>The Drive Explorer of this window (null until it is first shown) - other pages read the drive it has open.</summary>
         public static DriveExplorerPage Instance { get; private set; }
@@ -135,7 +147,133 @@ namespace X360GameHack.UI.Pages
         /// <summary>The partitions of the drive that is open (a copy of the list; empty when none). Read them, never change them.</summary>
         public List<FatxVolume> OpenVolumes => new List<FatxVolume>(_open);
 
-        protected override void OnSectionChanged() => ScanSavesIfNeeded();
+        protected override void OnSectionChanged()
+        {
+            ScanSavesIfNeeded();
+            if (Tabs.SelectedPanel == _driveProfilesTab && _driveProfiles.Items.Count == 0) ScanDriveContent(true);
+            if (Tabs.SelectedPanel == _driveUpdatesTab && _driveUpdates.Items.Count == 0) ScanDriveContent(false);
+        }
+
+        private void ScanDriveContent(bool profiles)
+        {
+            if (profiles ? _scanningProfiles : _scanningUpdates) return;
+            var list = profiles ? _driveProfiles : _driveUpdates;
+            var status = profiles ? _driveProfileStatus : _driveUpdateStatus;
+            bool original = _open.Count > 0 && _open.All(v => !v.BigEndian);
+            var originalDisk = profiles && original ? _open.FirstOrDefault(v => v.Offset != 0) : null;
+            var partitions = _open.Where(v => v.BigEndian || !profiles).ToArray();
+            list.Items.Clear();
+            if (partitions.Length == 0 && originalDisk == null)
+            {
+                status.Text = UiLanguage.Text(_open.Count == 0 ? "Open an Xbox drive to scan it."
+                    : "Open a full original Xbox drive or disk image to view profiles.");
+                return;
+            }
+            var use = UseFor(false, "Scan drive");
+            if (use == null) return;
+            if (profiles) _scanningProfiles = true;
+            else _scanningUpdates = true;
+            status.Text = UiLanguage.Text("Scanning the Xbox drive...");
+            Run(null, "Scanning drive", () => Holding(use, async () =>
+            {
+                try
+                {
+                    var rows = new List<ListViewItem>();
+                    if (originalDisk != null)
+                    {
+                        var accounts = await Task.Run(() => originalDisk.ReadOriginalProfiles());
+                        foreach (var account in accounts)
+                            rows.Add(new ListViewItem(new[] { account.Gamertag, account.ProfileId.ToString("X16"),
+                                UiLanguage.Text("Original Xbox configuration"), UiLanguage.Format("Account slot {0}", account.Slot) }));
+                    }
+                    foreach (var volume in partitions)
+                    {
+                        if (!volume.BigEndian)
+                        {
+                            foreach (var update in await Task.Run(() => ReadOriginalUpdates(volume)))
+                                rows.Add(new ListViewItem(new[] { update.Game, update.Version, "—", volume.Name, update.Path }));
+                            continue;
+                        }
+                        var store = new FatxContentStore(volume);
+                        if (profiles)
+                        {
+                            foreach (var p in await ProfileScanner.ScanAsync(store, null, CancellationToken.None))
+                            {
+                                rows.Add(new ListViewItem(new[] { p.Label, p.ProfileId, volume.Name, p.Path }) { Tag = p });
+                                p.Icon?.Dispose();
+                            }
+                        }
+                        else
+                        {
+                            foreach (var u in await TitleUpdateScanner.ScanAsync(store, null, CancellationToken.None))
+                            {
+                                rows.Add(new ListViewItem(new[] { u.GameLabel, "TU " + u.Number, u.MediaId.ToString("X8"), volume.Name, u.Path }));
+                                u.Icon?.Dispose();
+                            }
+                        }
+                    }
+                    if (IsDisposed) return;
+                    list.Items.Clear();
+                    list.Items.AddRange(rows.ToArray());
+                    status.Text = UiLanguage.Format(profiles ? "Profiles on this drive ({0})" : "Title updates on this drive ({0})", rows.Count);
+                }
+                finally
+                {
+                    if (profiles) _scanningProfiles = false;
+                    else _scanningUpdates = false;
+                }
+            }));
+        }
+
+        internal static List<(string Game, string Version, string Path)> ReadOriginalUpdates(FatxVolume volume)
+        {
+            var updates = new List<(string, string, string)>();
+            var tdata = volume.ListRoot().FirstOrDefault(e => e.IsDirectory && e.Name.Equals("TDATA", StringComparison.OrdinalIgnoreCase));
+            if (tdata == null) return updates;
+            foreach (var title in volume.ListDirectory(tdata.FirstCluster).Where(e => e.IsDirectory && e.Name.Length == 8))
+            {
+                if (!uint.TryParse(title.Name, System.Globalization.NumberStyles.HexNumber, null, out uint titleId)) continue;
+                var update = volume.ListDirectory(title.FirstCluster).FirstOrDefault(e => e.IsDirectory && e.Name.Equals("$u", StringComparison.OrdinalIgnoreCase));
+                if (update == null) continue;
+                var files = volume.ListDirectory(update.FirstCluster);
+                var xbe = files.FirstOrDefault(e => !e.IsDirectory && e.Name.Equals("default.xbe", StringComparison.OrdinalIgnoreCase))
+                       ?? files.FirstOrDefault(e => !e.IsDirectory && e.Name.EndsWith(".xbe", StringComparison.OrdinalIgnoreCase));
+                var info = xbe == null ? null : XbeFile.FromHead(volume.ReadHead(xbe, 0x10000), xbe.Name);
+                string game = info?.TitleName;
+                if (string.IsNullOrWhiteSpace(game)) game = TitleLookup.Cached(titleId);
+                if (string.IsNullOrWhiteSpace(game)) game = "Title " + title.Name.ToUpperInvariant();
+                string version = info?.CertificateOffset >= 0 ? info.CertVersion.ToString() : "—";
+                updates.Add((game, version, "\\" + tdata.Name + "\\" + title.Name + "\\" + update.Name));
+            }
+            return updates;
+        }
+
+        private void AddDriveProfileToXenia()
+        {
+            if (_driveProfiles.SelectedItems.Count != 1 || !(_driveProfiles.SelectedItems[0].Tag is ProfileInfo profile))
+            {
+                Dlg.Info("Add profile to Xenia", "Select a profile on the open Xbox 360 drive.");
+                return;
+            }
+            var use = UseFor(false, "Add profile to Xenia");
+            if (use == null) return;
+            Run(null, "Reading profile", () => Holding(use, async () =>
+            {
+                string folder = Path.Combine(Path.GetTempPath(), "X360GameHack", "drive-profile", Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(folder);
+                string file = Path.Combine(folder, PathSafety.SafeName(profile.FileName));
+                try
+                {
+                    await profile.Store.DownloadAsync(profile.Path, file, null, CancellationToken.None);
+                    await XeniaTransfer.AddAsync(new[] { file }, p => p.ContentType == XeniaContent.ProfileType, "Add profile to Xenia");
+                }
+                finally
+                {
+                    if (File.Exists(file)) File.Delete(file);
+                    Directory.Delete(folder);
+                }
+            }));
+        }
 
         private void ScanSavesIfNeeded()
         {
@@ -177,6 +315,10 @@ namespace X360GameHack.UI.Pages
             _allow = B(use, "Allow changes", Glyph.Lock, ToggleWritable,
                        "Switches between read-only and changes allowed. A physical drive opens with changes allowed - every change journaled first, so Drive tools > " +
                        "Undo changes can put it back. A drive image opens read-only: changes to an image file cannot be undone, so keep a copy.");
+            _mountWindows = B(use, "Mount in Windows", Glyph.Hdd, OpenWindowsMount);
+            _unmountWindows = B(use, "Unmount Windows drive", Glyph.Eject, CloseWindowsMount);
+            Tip.Set(_mountWindows, UiLanguage.Text("Browse the open Xbox drive in Windows File Explorer. Requires WinFsp and mounts read-only."));
+            _mountWindows.Visible = _unmountWindows.Visible = false;
             bar.Add(use);
 
             _editRow = new WrapPanel { Visible = false };            // shown while changes are allowed
@@ -195,6 +337,7 @@ namespace X360GameHack.UI.Pages
             B(_toolsRow, "Create compatibility partition", Glyph.Hdd, CreateHddx, "Xbox 360 drives only: makes the original-Xbox compatibility partition (HddX, 256 MB) when the drive has none - formatted like a console's own.");
             B(_toolsRow, "Make Xbox drive...", Glyph.Hdd, MakeDrive, "Makes (formats) an Xbox drive - original Xbox or Xbox 360 - as a new drive image file, " +
               "or on a drive connected to this PC (a new, blank one too): the layout is chosen and shown first. On a real drive every block is journaled, so Undo changes can put it back.");
+            B(_toolsRow, "OGX HDD lock / key...", Glyph.Lock, ShowOgHddKeyCalculator, "Original Xbox: compute the ATA Security password from your 16-byte HDD key, drive model, and serial number for retail consoles.");
             B(_toolsRow, "Install emulator files...", Glyph.Game, InstallCompat, "Copies your own backward-compatibility files (the Compatibility folder with xefu*.xex) into the drive's compatibility partition. They are Microsoft's files and do not come with X360GameHack.");
             bar.Add(_toolsRow);
             Body.Add(bar);
@@ -209,6 +352,19 @@ namespace X360GameHack.UI.Pages
             _savesTab.FillChild = _saves;
             _savesTab.Add(_ogSaves);
             _ogSaves.Visible = false;
+            _driveProfilesTab = AddSection("Profiles", Glyph.Profile);
+            var profileActions = new WrapPanel();
+            profileActions.Add(Btn("Refresh profiles", Glyph.Refresh, () => ScanDriveContent(true)));
+            _addDriveProfile = profileActions.Add(Btn("Add selected profile to Xenia", Glyph.Upload, AddDriveProfileToXenia));
+            _driveProfilesTab.Add(profileActions);
+            _driveProfilesTab.Add(_driveProfileStatus);
+            _driveProfilesTab.Add(_driveProfiles);
+            _driveProfilesTab.FillChild = _driveProfiles;
+            _driveUpdatesTab = AddSection("Title updates", Glyph.Download);
+            _driveUpdatesTab.Add(Btn("Refresh title updates", Glyph.Refresh, () => ScanDriveContent(false)));
+            _driveUpdatesTab.Add(_driveUpdateStatus);
+            _driveUpdatesTab.Add(_driveUpdates);
+            _driveUpdatesTab.FillChild = _driveUpdates;
             _path.Flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
             files.Add(_path);
 
@@ -459,10 +615,77 @@ namespace X360GameHack.UI.Pages
         /// blank one too). The layout is chosen and shown first (<see cref="MakeDriveDialog"/>); a real drive is written
         /// through the Disk Reader's format mode - every block journaled, so Undo changes can put it back.
         /// </summary>
+        private void ShowOgHddKeyCalculator()
+        {
+            using (var d = new DialogForm("Original Xbox HDD password calculator"))
+            {
+                var body = new VStack { Padding = new Padding(Theme.S(22), Theme.S(18), Theme.S(22), Theme.S(18)), Spacing = Theme.S(10) };
+                body.Add(new TextBlock("Original Xbox HDD password calculator", Theme.CardTitle, Theme.Text));
+                body.Add(new TextBlock("Retail Original Xbox consoles lock the hard drive with an ATA Security password derived from HMAC-SHA1(HDDKey, Model + Serial).", Theme.Body, Theme.TextDim));
+
+                var keyBox = new XTextBox("32 hex characters (16 bytes), e.g. from ConfigMagic / EvoX", false, true);
+                var modelBox = new XTextBox("Drive model, e.g. ST310014ACE", false, true);
+                var serialBox = new XTextBox("Drive serial, e.g. 5JV0XXXX", false, true);
+                var eepromNote = new TextBlock("", Theme.Small, Theme.TextDim);
+                var pwdBox = new XTextBox("", false, true) { ReadOnly = true };
+
+                HStack Row(string label, Control c, Control extra = null)
+                {
+                    var r = new HStack { Height = Theme.S(32), Spacing = Theme.S(8) };
+                    r.Add(new TextBlock(label, Theme.Body, Theme.Text) { Width = Theme.S(105), Flags = TextFormatFlags.VerticalCenter });
+                    r.Add(c);
+                    r.FillChild = c;
+                    if (extra != null) r.Add(extra);
+                    body.Add(r);
+                    return r;
+                }
+
+                var loadEeprom = new XButton("Load EEPROM...", Glyph.OpenFile, BtnKind.Secondary);
+                loadEeprom.Click += (s, e) =>
+                {
+                    string path = PickFile("Choose Original Xbox eeprom.bin", "EEPROM|*.bin|All files|*.*");
+                    if (path == null) return;
+                    try
+                    {
+                        var info = OgXboxHddLock.ReadEepromInfo(path);
+                        eepromNote.Text = UiLanguage.Format("EEPROM loaded — Console serial: {0}, MAC: {1}", info.Serial, info.MacAddress);
+                    }
+                    catch (Exception ex) { Dlg.Warn("EEPROM", ex.Message); }
+                };
+
+                Row("HDD Key (hex)", keyBox, loadEeprom);
+                Row("Drive model", modelBox);
+                Row("Drive serial", serialBox);
+                body.Add(eepromNote);
+                var copyBtn = new XButton("Copy", Glyph.Copy, BtnKind.Secondary);
+                copyBtn.Click += (s, e) => { if (!string.IsNullOrEmpty(pwdBox.Text)) Clipboard.SetText(pwdBox.Text); };
+                Row("ATA password", pwdBox, copyBtn);
+
+                var buttons = new HStack { Height = Theme.S(34), RightAlign = true };
+                var calc = new XButton("Compute password", Glyph.Lock, BtnKind.Primary);
+                calc.Click += (s, e) =>
+                {
+                    try
+                    {
+                        byte[] key = OgXboxHddLock.ParseHddKey(keyBox.Text);
+                        byte[] pwd = OgXboxHddLock.ComputeAtaPassword(key, modelBox.Text, serialBox.Text);
+                        pwdBox.Text = OgXboxHddLock.FormatPasswordHex(pwd, full32: true);
+                    }
+                    catch (Exception ex) { Dlg.Warn("OGX HDD key", ex.Message); }
+                };
+                var close = new XButton("Close") { DialogResult = DialogResult.Cancel };
+                buttons.Add(calc); buttons.Add(close);
+                body.Add(buttons);
+                d.Body(body, Theme.S(600));
+                d.CancelButton = close;
+                d.ShowDialog(Dlg.Owner);
+            }
+        }
+
         private void MakeDrive()
         {
             if (!Idle("Make an Xbox drive")) return;
-            bool openImage = _open.Count > 0 && _imagePath != null, openDisk = _open.Count > 0 && _disk != null;
+            bool openImage = _open.Count > 0 && _imagePath != null && !_qcowImage, openDisk = _open.Count > 0 && _disk != null;
             var choices = new List<string> { "A new drive image file on this PC (for xemu, or to copy onto a drive later)" };
             if (openImage) choices.Add("The image that is open: " + Path.GetFileName(_imagePath) + " (erases it)");
             if (openDisk) choices.Add("The drive that is open: " + _disk + " (erases it)");
@@ -668,6 +891,7 @@ namespace X360GameHack.UI.Pages
         private void UndoChanges()
         {
             if (_disk == null || _diskStream == null) { Dlg.Info("Undo changes", "Open the physical Xbox drive first. (Changes to an image file are not journaled - keep a spare copy of it instead.)"); return; }
+            if (WindowsMountInUse()) return;
             if (!Idle("Undo changes")) return;
             if (!_diskStream.CanWrite)
             {
@@ -701,20 +925,22 @@ namespace X360GameHack.UI.Pages
         }
 
         /// <summary>Opens a drive or storage image (read-only) - used by the Console page after a storage backup.</summary>
-        public void OpenImageFile(string path) { if (Idle("Open image")) LoadImage(path); }
+        public void OpenImageFile(string path, bool showSaves = false, bool showProfiles = false)
+        { if (Idle("Open image")) LoadImage(path, showSaves: showSaves, showProfiles: showProfiles); }
 
         private void OpenImage()
         {
             if (!Idle("Open image")) return;
-            var f = PickFile("Open an Xbox / Xbox 360 hard-drive or partition image", "Disk images|*.img;*.bin;*.raw;*.dd;*.iso|All files|*.*");
+            var f = PickFile("Open an Xbox / Xbox 360 hard-drive or partition image", "Disk images|*.img;*.bin;*.raw;*.dd;*.iso;*.qcow2|All files|*.*");
             if (f != null) LoadImage(f);
         }
 
-        private void LoadImage(string path, bool writable = false, string volumeName = null)
+        private void LoadImage(string path, bool writable = false, string volumeName = null, bool showSaves = false, bool showProfiles = false)
         {
             Run(null, "Reading drive image", async () =>
             {
                 Close();        // the file must be let go before it can be opened for changes
+                bool qcow = Qcow2ImageStream.IsImage(path);
                 var vols = await Task.Run(() => FatxVolume.OpenImage(path, writable));
                 if (vols.Count == 0)
                 {
@@ -725,6 +951,7 @@ namespace X360GameHack.UI.Pages
                 _volumes.Items.Clear();
                 foreach (var v in vols) _volumes.Items.Add(v);
                 _imagePath = path;
+                _qcowImage = qcow;
                 SetWritable(writable);
                 int same = volumeName == null ? -1 : vols.FindIndex(v => v.Name == volumeName);
                 _volumes.SelectedIndex = same >= 0 ? same : DefaultVolume(vols);
@@ -732,6 +959,9 @@ namespace X360GameHack.UI.Pages
                 Log.Success("Found " + vols.Count + " partition(s) in " + Path.GetFileName(path) + (writable ? " - open for changes." : " - read-only.") + " All of them are on the Partitions tab.");
                 ShowPlayButtons();
                 _partitions.SetDrive(OpenDriveName, _open, _vol);
+                if (showSaves) ShowSaves();
+                else if (showProfiles) ShowProfiles();
+                OnSectionChanged();
             });
         }
 
@@ -755,10 +985,17 @@ namespace X360GameHack.UI.Pages
 
         private void Close()
         {
+            CloseWindowsMount();
             _saves.SetStore(null);
+            _driveProfiles.Items.Clear();
+            _driveUpdates.Items.Clear();
+            _driveProfileStatus.Text = UiLanguage.Text("Open an Xbox drive to scan it.");
+            _driveUpdateStatus.Text = _driveProfileStatus.Text;
             foreach (var v in _open) v.Dispose();
             _open.Clear();
             _vol = null;
+            _imagePath = null;
+            _qcowImage = false;
             _disk = null;
             _diskStream = null;
             _list.Items.Clear();
@@ -773,8 +1010,10 @@ namespace X360GameHack.UI.Pages
         /// </summary>
         private void ShowPlayButtons()
         {
+            UpdateWindowsMountButtons();
             bool og = _open.Count > 0 && _open.All(v => !v.BigEndian);
             if (_eject != null) _eject.Visible = _disk != null && _open.Count > 0;     // Safely remove: physical drives only
+            if (_addDriveProfile != null) _addDriveProfile.Visible = !og;
             _saves.Visible = !og;
             _ogSaves.Visible = og;
             _savesTab.FillChild = og ? (Control)_ogSaves : _saves;
@@ -788,11 +1027,58 @@ namespace X360GameHack.UI.Pages
         private void SetWritable(bool on)
         {
             _writable = on;
-            _allow.Text = on ? "Changes allowed" : "Allow changes";
+            _allow.Enabled = !_qcowImage;
+            _allow.Text = _qcowImage ? "QCOW2 read-only" : on ? "Changes allowed" : "Allow changes";
             _allow.Kind = on ? BtnKind.Primary : BtnKind.Secondary;
             _allow.Invalidate();
-            _editRow.Visible = on;                                   // the change buttons show only while changes are allowed
+            _editRow.Visible = on && _windowsMount == null;
             Body.PerformLayout();
+        }
+
+        private void OpenWindowsMount()
+        {
+            if (_windowsMount != null)
+            {
+                Tools.OpenFolder(_windowsMount.Root);
+                return;
+            }
+            if (_open.Count == 0 || BeingWritten(UiLanguage.Text("Mount in Windows"))) return;
+            Run(_mountWindows, UiLanguage.Text("Mounting Xbox drive"), () =>
+            {
+                _windowsMount = FatxWindowsMount.Start(_open);
+                UpdateWindowsMountButtons();
+                Log.Success(UiLanguage.Format("Mounted the Xbox drive read-only as {0}.", _windowsMount.Root));
+                Tools.OpenFolder(_windowsMount.Root);
+                return Task.CompletedTask;
+            });
+        }
+
+        private void CloseWindowsMount()
+        {
+            if (_windowsMount == null) return;
+            var mounted = _windowsMount;
+            mounted.Dispose();
+            _windowsMount = null;
+            UpdateWindowsMountButtons();
+            Log.Info(UiLanguage.Format("Unmounted the Xbox drive at {0}.", mounted.Root));
+        }
+
+        private void UpdateWindowsMountButtons()
+        {
+            if (_mountWindows == null || Disposing || IsDisposed) return;
+            bool mounted = _windowsMount != null;
+            _mountWindows.Text = mounted ? "Open mounted drive" : "Mount in Windows";
+            _mountWindows.Visible = _open.Count > 0;
+            _unmountWindows.Visible = mounted;
+            if (_editRow != null) _editRow.Visible = _writable && !mounted;
+            Body.PerformLayout();
+        }
+
+        private bool WindowsMountInUse()
+        {
+            if (_windowsMount == null) return false;
+            Dlg.Info(UiLanguage.Text("Mount in Windows"), UiLanguage.Text("Unmount the Windows drive before making changes."));
+            return true;
         }
 
         /// <summary>Shows or hides the drive tools row.</summary>
@@ -807,6 +1093,7 @@ namespace X360GameHack.UI.Pages
         private void ToggleWritable()
         {
             if (_vol == null) { Dlg.Info("Drive Explorer", "Open a drive image first."); return; }
+            if (WindowsMountInUse()) return;
             if (!Idle(_writable ? "Read-only" : "Allow changes")) return;
             if (_imagePath == null)
             {
@@ -834,10 +1121,11 @@ namespace X360GameHack.UI.Pages
         private bool CanChange()
         {
             if (_vol == null) { Dlg.Info("Drive Explorer", "Open a drive image first."); return false; }
+            if (WindowsMountInUse()) return false;
             if (_showingFound) { Dlg.Info("Drive Explorer", "The list shows what Find found, in many folders. Double-click an item to open its folder, then change it there."); return false; }
             if (Waits("Drive Explorer")) return false;
             if (_writable) return true;
-            Dlg.Info("Read-only", "Press Allow changes first. Until then nothing on the " + (_imagePath == null ? "drive" : "image") + " can be changed.");
+            Dlg.Info("Read-only", _qcowImage ? "QCOW2 images are read-only here." : "Press Allow changes first.");
             return false;
         }
 
@@ -1142,7 +1430,7 @@ namespace X360GameHack.UI.Pages
             BeginInvokeSafe(() =>
             {
                 if (gen != _listing) return;
-                foreach (var d in done) if (d.Item.ListView == _list && d.Item.SubItems.Count > 3) d.Item.SubItems[3].Text = d.What;
+                foreach (var d in done) if (d.Item.ListView == _list && d.Item.SubItems.Count > 3) d.Item.SubItems[3].Text = UiLanguage.Text(d.What);
             });
         }
 
@@ -1211,35 +1499,39 @@ namespace X360GameHack.UI.Pages
         private ContextMenuStrip BuildMenu()
         {
             var m = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, Font = Theme.Body };
-            var open = m.Items.Add("Open", null, (s, e) => OpenSelected());
-            var extract = m.Items.Add("Extract...", null, (s, e) => Extract());
-            var tool = m.Items.Add("Open in X360GameHack", null, (s, e) => OpenInTool());
-            var xenia = m.Items.Add("Play in Xenia", null, (s, e) => PlayInXenia());
-            var toXenia = m.Items.Add("Copy to Xenia", null, (s, e) => CopyToXenia());
-            var xemu = m.Items.Add("Play in xemu", null, (s, e) => PlayInXemu());
+            var open = m.Items.Add(UiLanguage.Text("Open"), null, (s, e) => OpenSelected());
+            var extract = m.Items.Add(UiLanguage.Text("Extract..."), null, (s, e) => Extract());
+            var tool = m.Items.Add(UiLanguage.Text("Open in X360GameHack"), null, (s, e) => OpenInTool());
+            var fastFile = m.Items.Add(UiLanguage.Text("Open in CoD FastFiles"), null, (s, e) => OpenInTool());
+            var video = m.Items.Add(UiLanguage.Text("Play Bink video"), null, (s, e) => OpenInTool(playVideo: true));
+            var xenia = m.Items.Add(UiLanguage.Text("Play in Xenia"), null, (s, e) => PlayInXenia());
+            var toXenia = m.Items.Add(UiLanguage.Text("Copy to Xenia"), null, (s, e) => CopyToXenia());
+            var xemu = m.Items.Add(UiLanguage.Text("Play in xemu"), null, (s, e) => PlayInXemu());
             var sep1 = new ToolStripSeparator();
             m.Items.Add(sep1);
-            var rename = m.Items.Add("Rename...", null, (s, e) => RenameSelected());
+            var rename = m.Items.Add(UiLanguage.Text("Rename..."), null, (s, e) => RenameSelected());
             rename.ToolTipText = "F2";
-            var delete = m.Items.Add("Delete", null, (s, e) => DeleteSelected());
-            var folder = m.Items.Add("New folder...", null, (s, e) => NewFolder());
+            var delete = m.Items.Add(UiLanguage.Text("Delete"), null, (s, e) => DeleteSelected());
+            var folder = m.Items.Add(UiLanguage.Text("New folder..."), null, (s, e) => NewFolder());
             var sep2 = new ToolStripSeparator();
             m.Items.Add(sep2);
-            var path = m.Items.Add("Copy the path", null, (s, e) =>
+            var path = m.Items.Add(UiLanguage.Text("Copy the path"), null, (s, e) =>
             {
                 var item = _list.SelectedItems.Cast<ListViewItem>().FirstOrDefault();
                 if (!(item?.Tag is FatxEntry en)) return;
                 string where = _found.TryGetValue(item, out var chain) ? "\\" + string.Join("\\", chain.Skip(1).Select(c => c.Item2)) : CurrentPath();
                 try { Clipboard.SetText(_vol?.Name + "  " + where.TrimEnd('\\') + "\\" + en.Name); } catch { }
             });
-            var props = m.Items.Add("Properties", null, (s, e) => ShowProperties());
+            var props = m.Items.Add(UiLanguage.Text("Properties"), null, (s, e) => ShowProperties());
             m.Opening += (s, e) =>
             {
                 var sel = Selected();
                 if (_vol == null) { e.Cancel = true; return; }
                 bool one = sel.Count == 1, file = one && !sel[0].IsDirectory, og = _open.Count > 0 && _open.All(v => !v.BigEndian);
                 bool change = _writable && !_showingFound;
-                open.Visible = one; tool.Visible = file; extract.Visible = sel.Count > 0;
+                fastFile.Visible = file && sel[0].Name.EndsWith(".ff", StringComparison.OrdinalIgnoreCase);
+                video.Visible = file && sel[0].Name.EndsWith(".bik", StringComparison.OrdinalIgnoreCase);
+                open.Visible = one; tool.Visible = file && !fastFile.Visible && !video.Visible; extract.Visible = sel.Count > 0;
                 xenia.Visible = !og && sel.Count <= 1; toXenia.Visible = !og && sel.Count > 0; xemu.Visible = og && sel.Count <= 1;
                 rename.Visible = change && one; delete.Visible = change && sel.Count > 0; folder.Visible = change;
                 sep1.Visible = rename.Visible || delete.Visible || folder.Visible;
@@ -1253,7 +1545,7 @@ namespace X360GameHack.UI.Pages
         {
             string[] names = { "Name", "Size", "Modified", "What it is" };
             for (int i = 0; i < _list.Columns.Count && i < names.Length; i++)
-                _list.Columns[i].Text = names[i] + (i == _sortColumn ? (_sortDesc ? "  \u25BC" : "  \u25B2") : "");
+                _list.Columns[i].Text = UiLanguage.Text(names[i]) + (i == _sortColumn ? (_sortDesc ? "  \u25BC" : "  \u25B2") : "");
             var items = _list.Items.Cast<ListViewItem>().ToList();
             if (items.Count < 2) return;
             int Compare(ListViewItem a, ListViewItem b)
@@ -1749,7 +2041,7 @@ namespace X360GameHack.UI.Pages
         }
 
         /// <summary>Copies a file to a temp folder and opens it as the working file (XEX, package, save...).</summary>
-        private void OpenInTool()
+        private void OpenInTool(bool playVideo = false)
         {
             var e = Selected().FirstOrDefault(x => !x.IsDirectory);
             if (_vol == null || e == null) { Dlg.Info("Open", "Select a file."); return; }
@@ -1757,12 +2049,27 @@ namespace X360GameHack.UI.Pages
             var vol = _vol;
             Run(null, "Opening " + e.Name, () => Holding(new DriveUse(this, false), async () =>
             {
-                string dir = Path.Combine(Path.GetTempPath(), "X360GameHack", "drive");
+                string dir = Path.Combine(Path.GetTempPath(), "X360GameHack", "drive", Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(dir);
                 string target = Path.Combine(dir, FtpService.SafeLocalName(e.Name));
                 await Task.Run(() => vol.ExtractFile(e, target, null, CancellationToken.None));
                 Log.Info("Extracted a temporary copy: " + target);
-                WorkingFile.Set(target);
+                if (playVideo)
+                {
+                    try
+                    {
+                        string player = AppSettings.Current.BinkPlayerPath?.Trim();
+                        if (string.IsNullOrEmpty(player))
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
+                        else if (!Tools.Launch(player, ToolRunner.Q(target)))
+                            Dlg.Warn("Play Bink video", "The configured Bink player could not be started. Check Settings > Folders & tools.");
+                    }
+                    catch (System.ComponentModel.Win32Exception ex)
+                    {
+                        Dlg.Warn("Play Bink video", "Windows could not open the .bik file. Choose a Bink video player in Settings > Folders & tools.\n\n" + ex.Message);
+                    }
+                }
+                else WorkingFile.Set(target);
             }));
         }
 

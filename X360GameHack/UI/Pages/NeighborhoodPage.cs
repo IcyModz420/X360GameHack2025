@@ -173,6 +173,7 @@ namespace X360GameHack.UI.Pages
         private readonly PictureBox _shot = new PictureBox { Height = Theme.S(260), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Theme.Input };
 
         private readonly XTextBox _launchPath = new XTextBox(@"Hdd:\Games\MyGame\default.xex", false, true);
+        private readonly XTextBox _modulePath = new XTextBox(@"Hdd:\Plugins\MyPlugin.xex", false, true);
         private readonly XTextBox _raw = new XTextBox("Raw XBDM command, e.g. dmversion, systeminfo, drivelist", false, true);
         private readonly XCombo _shortcut = new XCombo { Width = Theme.S(220) };
         private readonly ListView _modules = ListStyle.Create(("Module", 220), ("Base", 110), ("Size", 100));
@@ -220,10 +221,14 @@ namespace X360GameHack.UI.Pages
                 Btn("Save as PNG...", Glyph.Save, SaveShot));
 
             Into = AddSection("Modules & commands", Glyph.List);
-            var mods = AddCard("Loaded modules", "Base addresses are handy for Peek Poker.", Glyph.List);
+            var mods = AddCard("Loaded modules", "List loaded modules/plugins, load a new plugin (.xex), or unload a loaded module. Double-click a row to copy its base address.", Glyph.List);
+            Field(mods, "Load module", _modulePath, Btn("Load", Glyph.Add, LoadModule, BtnKind.Primary, "Loads a .xex plugin via XexLoadImage (needs JRPC2, XRPC, or XDRPC)."));
             _modules.Height = Theme.S(200);
             mods.Add(_modules);
             mods.AddAction("Refresh", Glyph.Refresh, (s, e) => LoadModules());
+            Buttons(mods,
+                Btn("Refresh", Glyph.Refresh, LoadModules),
+                Btn("Unload selected", Glyph.Remove, UnloadSelectedModule, BtnKind.Danger, "Unloads the selected module via XexUnloadImage (needs JRPC2, XRPC, or XDRPC)."));
             _modules.DoubleClick += (s, e) =>
             {
                 if (_modules.SelectedItems.Count == 0) return;
@@ -313,6 +318,40 @@ namespace X360GameHack.UI.Pages
                     _modules.Items.Add(li);
                 }
                 _modules.EndUpdate();
+            });
+        }
+
+        private void LoadModule()
+        {
+            if (!ConsoleService.IsConnected) { Dlg.Info("Not connected", "Connect to a console first."); return; }
+            string path = _modulePath.Text.Trim();
+            if (path.Length == 0) { Dlg.Info("Load module", "Enter a module path such as Hdd:\\Plugins\\MyPlugin.xex."); return; }
+            Run(null, "Loading module", async () =>
+            {
+                await ConsoleService.RunAsync(c => ConsoleExtras.LoadModule(c, path));
+                Log.Success("Loaded module: " + path);
+                LoadModules();
+            });
+        }
+
+        private void UnloadSelectedModule()
+        {
+            if (!ConsoleService.IsConnected) { Dlg.Info("Not connected", "Connect to a console first."); return; }
+            if (_modules.SelectedItems.Count == 0) { Dlg.Info("Unload module", "Select a module from the list first."); return; }
+            string name = _modules.SelectedItems[0].Text;
+            bool system = name.Equals("xboxkrnl.exe", StringComparison.OrdinalIgnoreCase) ||
+                          name.Equals("xam.xex", StringComparison.OrdinalIgnoreCase) ||
+                          name.Equals("xbdm.xex", StringComparison.OrdinalIgnoreCase) ||
+                          name.Equals("bootanim.xex", StringComparison.OrdinalIgnoreCase);
+            string msg = system
+                ? "WARNING: " + name + " is a core system module. Unloading it will likely crash or freeze the console. Unload anyway?"
+                : "Unload " + name + " from memory?";
+            if (!Dlg.Confirm("Unload module", msg, "Unload", system)) return;
+            Run(null, "Unloading module", async () =>
+            {
+                await ConsoleService.RunAsync(c => ConsoleExtras.UnloadModule(c, name));
+                Log.Success("Unloaded module: " + name);
+                LoadModules();
             });
         }
 

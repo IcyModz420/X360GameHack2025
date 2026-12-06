@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -131,6 +132,15 @@ namespace X360GameHack.Core.Formats
         /// </summary>
         public uint AllowedMediaTypes { get; private set; }
         public bool HasSecurityInfo { get; private set; }
+        public uint PeOffset { get; private set; }
+        public uint SecurityInfoOffset { get; private set; }
+        public uint OptionalHeaderCount { get; private set; }
+        public uint RegionMask { get; private set; }
+        public uint ImportTableCount { get; private set; }
+        public uint ExportTable { get; private set; }
+        public uint? PageDescriptorCount { get; private set; }
+        public uint? SystemFlags { get; private set; }
+        private readonly List<(uint Key, uint Value)> _optionalHeaders = new List<(uint, uint)>();
         public bool OriginalDiscOnly => (ImageFlags & 0x08) != 0;
         /// <summary>The XEX may run from a disc - false for a Games on Demand / digital edition that only allows SVOD or packages.</summary>
         public bool AllowsDisc => !HasSecurityInfo || OriginalDiscOnly || AllowedMediaTypes == 0xFFFFFFFF || (AllowedMediaTypes & 0x1C) != 0;
@@ -163,6 +173,51 @@ namespace X360GameHack.Core.Formats
         /// <summary>Reads the same facts from the first bytes of an XEX that is already in memory (64 KB is plenty for the IDs and version).</summary>
         public static XexFile ReadHeader(byte[] head, string shownPath = "") => Parse(shownPath, head ?? new byte[0]);
 
+        public string HeaderDetails()
+        {
+            if (!Valid) return "A supported XEX2 header could not be read.";
+            var text = new StringBuilder();
+            void Add(string name, object value) => text.AppendLine($"{name}: {value}");
+            string Hex(uint value) => "0x" + value.ToString("X8");
+
+            Add("Format", Magic);
+            if (OriginalName.Length > 0) Add("Original name", OriginalName);
+            Add("Module flags", $"{Hex(ModuleFlags)} ({ModuleType})");
+            Add("PE offset", Hex(PeOffset));
+            Add("Security header offset", Hex(SecurityInfoOffset));
+            Add("Entry point", Hex(EntryPoint));
+            Add("Load address", Hex(LoadAddress));
+            Add("Encryption", Encryption);
+            Add("Compression", Compression);
+            if (SystemFlags.HasValue) Add("System flags", Hex(SystemFlags.Value));
+            if (ExecutionInfoOffset >= 0)
+            {
+                Add("Title ID", TitleId.ToString("X8"));
+                Add("Media ID", MediaId.ToString("X8"));
+                Add("Version", VersionString(Version));
+                Add("Base version", VersionString(BaseVersion));
+                Add("Platform", Platform);
+                Add("Executable table", ExecutableType);
+                Add("Disc", $"{DiscNumber} of {DiscCount}");
+                Add("Savegame ID", SavegameId.ToString("X8"));
+            }
+            if (HasSecurityInfo)
+            {
+                Add("Image size", FileSniffer.FormatSize(ImageSize));
+                Add("Image flags", Hex(ImageFlags));
+                Add("Region mask", Hex(RegionMask));
+                Add("Allowed media types", Hex(AllowedMediaTypes));
+                Add("Import tables", ImportTableCount);
+                Add("Export table", Hex(ExportTable));
+                if (PageDescriptorCount.HasValue) Add("Page descriptors", PageDescriptorCount.Value);
+            }
+            text.AppendLine();
+            Add("Optional headers", $"{_optionalHeaders.Count} of {OptionalHeaderCount}");
+            foreach (var header in _optionalHeaders)
+                text.AppendLine($"{Hex(header.Key)}  {((header.Key & 0xFF) <= 1 ? "value" : "offset")} {Hex(header.Value)}");
+            return text.ToString();
+        }
+
         private static XexFile Parse(string path, byte[] given)
         {
             var x = new XexFile { Path = path };
@@ -176,12 +231,19 @@ namespace X360GameHack.Core.Formats
                 uint peOffset = BE.U32(h, 0x08);
                 uint secInfo = BE.U32(h, 0x10);
                 uint count = BE.U32(h, 0x14);
+                x.PeOffset = peOffset;
+                x.SecurityInfoOffset = secInfo;
+                x.OptionalHeaderCount = count;
                 if (peOffset > h.Length && given == null) h = BE.ReadHead(path, (int)Math.Min(peOffset, 0x400000));
-                if (secInfo >= 0x18 && secInfo + 0x180 <= h.Length)
+                if (secInfo >= 0x18 && secInfo + 0x180L <= h.Length)
                 {
                     x.HasSecurityInfo = true;
                     x.ImageFlags = BE.U32(h, (int)secInfo + 0x10C);
+                    x.RegionMask = BE.U32(h, (int)secInfo + 0x178);
                     x.AllowedMediaTypes = BE.U32(h, (int)secInfo + 0x17C);
+                    x.ImportTableCount = BE.U32(h, (int)secInfo + 0x128);
+                    x.ExportTable = BE.U32(h, (int)secInfo + 0x160);
+                    if (secInfo + 0x184L <= h.Length) x.PageDescriptorCount = BE.U32(h, (int)secInfo + 0x180);
                 }
 
                 for (uint i = 0; i < count && 0x18 + i * 8 + 8 <= h.Length; i++)
@@ -189,10 +251,11 @@ namespace X360GameHack.Core.Formats
                     int e = (int)(0x18 + i * 8);
                     uint key = BE.U32(h, e);
                     uint val = BE.U32(h, e + 4);
+                    x._optionalHeaders.Add((key, val));
                     switch (key)
                     {
                         case KeyExecutionInfo:
-                            if (val + 24 <= h.Length)
+                            if (val + 24L <= h.Length)
                             {
                                 x.ExecutionInfoOffset = val;
                                 x.MediaId = BE.U32(h, (int)val);
@@ -207,7 +270,7 @@ namespace X360GameHack.Core.Formats
                             }
                             break;
                         case KeyFileFormat:
-                            if (val + 8 <= h.Length)
+                            if (val + 8L <= h.Length)
                             {
                                 ushort enc = BE.U16(h, (int)val + 4);
                                 ushort comp = BE.U16(h, (int)val + 6);
@@ -217,18 +280,19 @@ namespace X360GameHack.Core.Formats
                             }
                             break;
                         case KeyOriginalPeName:
-                            if (val + 4 <= h.Length)
+                            if (val + 4L <= h.Length)
                             {
-                                int len = (int)Math.Min(BE.U32(h, (int)val) - 4, 256);
-                                if (len > 0 && val + 4 + len <= h.Length)
+                                int len = (int)Math.Min(BE.U32(h, (int)val), 260) - 4;
+                                if (len > 0 && val + 4L + len <= h.Length)
                                     x.OriginalName = Encoding.ASCII.GetString(h, (int)val + 4, len).TrimEnd('\0');
                             }
                             break;
                         case KeyEntryPoint: x.EntryPoint = val; break;
                         case KeyImageBase: x.LoadAddress = val; break;
+                        case KeySystemFlags: x.SystemFlags = val; break;
                     }
                 }
-                if (secInfo + 0x114 <= h.Length)
+                if (secInfo >= 0x18 && secInfo + 0x114L <= h.Length)
                 {
                     x.ImageSize = BE.U32(h, (int)secInfo + 4);
                     if (x.LoadAddress == 0) x.LoadAddress = BE.U32(h, (int)secInfo + 0x110);
@@ -352,6 +416,40 @@ namespace X360GameHack.Core.Formats
                     fs.Position = x.ExecutionInfoOffset + 12;
                     fs.Write(buf, 0, 4);
                 }
+                FixHeaderDigest(fs);
+            }
+        }
+
+        public static readonly (string Name, uint Mask)[] RegionPresets =
+        {
+            ("All regions (Region Free)", 0xFFFFFFFFu),
+            ("NTSC-U (North America)", 0x000000FFu),
+            ("PAL (Europe / Australia)", 0x00FF0000u),
+            ("PAL (with Rest of World)", 0x03FF0000u),
+            ("NTSC-J (Japan)", 0x00000100u),
+            ("NTSC-J (All Asia)", 0x0000FF00u),
+            ("NTSC-J (China)", 0x00000200u),
+        };
+
+        public static string RegionName(uint mask)
+        {
+            foreach (var p in RegionPresets)
+                if (p.Mask == mask) return p.Name + " (0x" + mask.ToString("X8") + ")";
+            return "Custom (0x" + mask.ToString("X8") + ")";
+        }
+
+        /// <summary>
+        /// Patches the XEX2 GameRegion mask at SecurityInfo+0x178 and recomputes the header digest.
+        /// </summary>
+        public static void PatchRegion(string path, uint regionMask)
+        {
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+            {
+                ReadHeader(fs, out _, out int sec, out _);
+                var buf = new byte[4];
+                BE.W32(buf, 0, regionMask);
+                fs.Position = sec + 0x178;
+                fs.Write(buf, 0, 4);
                 FixHeaderDigest(fs);
             }
         }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -12,7 +12,7 @@ using X360GameHack.Core.Services;
 
 namespace X360GameHack.UI.Pages
 {
-    public sealed partial class IsoPage : PageBase
+    public partial class IsoPage : PageBase
     {
         public override string Title => "Xbox ISOs";
         public override string Subtitle => "Browse, extract, create and optimize Xbox / Xbox 360 ISOs with the built-in XISO engine.";
@@ -49,8 +49,15 @@ namespace X360GameHack.UI.Pages
         /// <summary>Shows the abgx360 tab.</summary>
         public void ShowAbgx() { if (_abgx != null) { _abgx.UseOpenFile(); ShowSection((VStack)_abgx.Parent); } }
 
-        public IsoPage()
+        public IsoPage() : this(false) { }
+
+        protected IsoPage(bool conversionOnly)
         {
+            if (conversionOnly)
+            {
+                BuildGodTabs();
+                return;
+            }
             var s = AppSettings.Current;
             int ic = Theme.S(18);
             _icons.ImageSize = new System.Drawing.Size(ic, ic);
@@ -59,7 +66,7 @@ namespace X360GameHack.UI.Pages
             _icons.Images.Add(GlyphImage.Render(Glyph.Code, Theme.AccentHover, ic));
             _icons.Images.Add(GlyphImage.Render(Glyph.Game, Theme.AccentHover, ic));
 
-            Into = AddSection("This image", Glyph.Disc);
+            Into = AddSection("Image browser", Glyph.Disc);
             _noImage = Note(Into, "Open or drop a disc image (.iso) to look inside it, extract files or swap files for a mod test. The other tabs work without one.", Theme.TextDim);
             _single = AddCard("This disc image", null, Glyph.Disc);
             _single.Add(_info);
@@ -67,13 +74,13 @@ namespace X360GameHack.UI.Pages
                 Btn("Extract...", Glyph.Download, ExtractSingle, BtnKind.Primary),
                 Btn("Add to bulk list", Glyph.Add, () => AddIsos(new[] { WorkingFile.Path })),
                 Btn("Optimize / rewrite...", Glyph.Speed, Optimize, tip: "Rebuilds a compact XISO (redump -> XISO). Byte-identical to extract-xiso -r."),
-                Btn("Convert to Games on Demand", Glyph.Package, ConvertToGod, tip: "Builds a Games on Demand package from this image (Convert tab, with the options set there) - every block hashed and checked."),
+                Btn("Convert to Games on Demand", Glyph.Package, ConvertToGod, tip: "Uses the options in Convert 360 Game to build and verify a Games on Demand package."),
                 Btn("Play in Xenia", Glyph.Play, () => PlayInXenia(WorkingFile.Path), tip: "Starts this image in Xenia as it is - the untouched retail disc, nothing patched."));
 
             // ---------------- browser (replaces Xbox Image Browser)
             _browseCard = AddCard("Browse contents",
                 "Every file and folder on the disc, where it sits (sector and byte offset) and its attributes - as Xbox Image Browser shows them. Double-click a folder to open it; " +
-                "Find searches the whole image. Works for a Games on Demand package too: its disc is read straight from the package (Convert tab > right-click > Browse contents).", Glyph.FolderOpen);
+                "Find searches the whole image. You can also browse a Games on Demand package from Convert 360 Game.", Glyph.FolderOpen);
             _browseCard.AddAction("Up", Glyph.Up, (o, e) => BrowseUp());
             _browseCard.AddAction("Properties", Glyph.Info, (o, e) => BrowseProperties());
             _browseCard.Add(_browsePath);
@@ -87,29 +94,24 @@ namespace X360GameHack.UI.Pages
             _browse.DoubleClick += (o, e) => BrowseOpen();
             _browse.KeyDown += (o, e) => { if (e.KeyCode == Keys.Enter) BrowseOpen(); else if (e.KeyCode == Keys.Back) BrowseUp(); };
             var bmenu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, Font = Theme.Body };
-            bmenu.Items.Add("Open", null, (o, e) => BrowseOpen());
-            bmenu.Items.Add("Extract...", null, (o, e) => BrowseExtract());
-            bmenu.Items.Add("Open in X360GameHack", null, (o, e) => BrowseOpenInTool());
-            bmenu.Items.Add("Swap it for a file of mine...", null, (o, e) => SwapSelected());
-            bmenu.Items.Add("Properties", null, (o, e) => BrowseProperties());
-            bmenu.Items.Add("Copy the path", null, (o, e) => { var x = BrowseSelected().FirstOrDefault(); if (x != null) Clipboard.SetText(x.RelativePath); });
+            bmenu.Items.Add(UiLanguage.Text("Open"), null, (o, e) => BrowseOpen());
+            bmenu.Items.Add(UiLanguage.Text("Extract..."), null, (o, e) => BrowseExtract());
+            bmenu.Items.Add(UiLanguage.Text("Open in X360GameHack"), null, (o, e) => BrowseOpenInTool());
+            bmenu.Items.Add(UiLanguage.Text("Replace in a new copy..."), null, (o, e) => SwapSelected());
+            var removeImageFiles = bmenu.Items.Add(UiLanguage.Text("Delete from a new copy..."), null, (o, e) => DeleteImageFiles());
+            removeImageFiles.ToolTipText = UiLanguage.Text("Save a separate image without the selected files.");
+            bmenu.Opening += (o, e) => removeImageFiles.Enabled = BrowseSelected().Any() && BrowseSelected().All(x => !x.IsDirectory);
+            bmenu.Items.Add(UiLanguage.Text("Properties"), null, (o, e) => BrowseProperties());
+            bmenu.Items.Add(UiLanguage.Text("Copy the path"), null, (o, e) => { var x = BrowseSelected().FirstOrDefault(); if (x != null) Clipboard.SetText(x.RelativePath); });
             _browse.ContextMenuStrip = bmenu;
             _browseCard.Add(_browse);
             Buttons(_browseCard,
                 Btn("Extract selected...", Glyph.Download, BrowseExtract),
                 Btn("Extract everything...", Glyph.Download, BrowseExtractAll),
-                Btn("Open in X360GameHack", Glyph.OpenFile, BrowseOpenInTool, BtnKind.Primary));
-
-            // ---------------- testing a mod inside the image
-            var swap = AddCard("Test a mod: swap files inside the image",
-                "Makes a new image in which the files you choose hold your changed versions. Everything else on the disc stays as it is, and your original image is only read.", Glyph.Edit);
-            Buttons(swap,
-                Btn("Swap the selected file...", Glyph.Edit, SwapSelected, BtnKind.Primary, "Select one file in the list above, then choose the file on this PC that takes its place."),
+                Btn("Replace in a new copy...", Glyph.Edit, SwapSelected, tip: "Select one file in the list above, then choose the file on this PC that takes its place."),
                 Btn("Swap files from a folder...", Glyph.Folder, SwapFolder, tip: "A folder laid out like the disc that holds only the files you changed (for example media\\movie.bik)."),
-                Btn("Play the new image in Xenia", Glyph.Play, () => { if (_modded == null || !File.Exists(_modded)) Dlg.Info("Xenia", "Swap a file first - the new image is started from here."); else PlayInXenia(_modded); }));
-            Note(swap,
-                "1. Open the disc image (drop it anywhere).  2. Swap the file(s).  3. Play the new image in Xenia.\n" +
-                "The new image is an ordinary retail-layout disc image, so the game loads its files exactly as from the real disc. The replacement may be smaller or larger than the original.");
+                Btn("Open in X360GameHack", Glyph.OpenFile, BrowseOpenInTool, BtnKind.Primary),
+                Btn("Play the new image in Xenia", Glyph.Play, () => { if (_modded == null || !File.Exists(_modded)) Dlg.Info("Xenia", "Swap or replace a file first - the new image is started from here."); else PlayInXenia(_modded); }));
 
             // ---------------- bulk
             Into = _bulkTab = AddSection("Bulk extract", Glyph.List);
@@ -143,17 +145,13 @@ namespace X360GameHack.UI.Pages
             _start.Click += (o, e) => StartBulk(_list.Items.Cast<ListViewItem>().ToList());
             Buttons(bulk, _start, Btn("Open destination", Glyph.FolderOpen, () => Tools.OpenFolder(_dest.Text)));
 
-            // ---------------- Games on Demand both ways (ISO2God / god2iso, built in)
-            BuildGodTabs();
-
-            // ---------------- create + tools
-            Into = AddSection("Create & convert", Glyph.Package);
-            var cols = AddColumns(2, 420);
-            var create = AddCard("Create XISO from folder", "Builds an XISO from an extracted game folder - byte-identical to extract-xiso -c.", Glyph.Add, cols);
+            Into = AddSection("Create image", Glyph.Package);
+            var create = AddCard("Create XISO from folder", "Builds an Xbox or Xbox 360 disc image from an extracted game folder.", Glyph.Add);
             create.Add(_mediaPatch);
             Buttons(create, Btn("Choose folder...", Glyph.Folder, CreateIso, BtnKind.Primary));
 
-            var tools = AddCard("Third-party tools", null, Glyph.Wrench, cols);
+            Into = AddSection("Third-party tools", Glyph.Wrench);
+            var tools = AddCard("Third-party tools", null, Glyph.Wrench);
             Buttons(tools,
                 Btn("ISO2GOD", Glyph.Package, () => Tools.Launch(Tools.Iso2God)),
                 Btn("Xbox Backup Creator", Glyph.Disc, LaunchXbbc),
@@ -162,7 +160,6 @@ namespace X360GameHack.UI.Pages
                     if (Tools.AbgxGui != null) Tools.Launch(Tools.AbgxGui);
                     else Dlg.Warn("abgx360", "abgx360 is not installed. Use the abgx360 tab's \"Set up abgx360\" first.");
                 }));
-            Note(tools, "abgx360 and Xbox Image Browser are built in: the abgx360 tab, and \"Browse contents\" on This image (no OCX registration, no admin rights).");
 
             // ---------------- abgx360, built in
             Into = AddSection("abgx360", Glyph.Shield);
@@ -176,6 +173,7 @@ namespace X360GameHack.UI.Pages
 
         public override void OnWorkingFileChanged()
         {
+            if (_browseCard == null) return;
             _abgx?.UseOpenFile();
             bool has = WorkingFile.Kind == WorkingFileKind.Iso;
             _single.Visible = has; if (_noImage != null) _noImage.Visible = !has;
@@ -191,6 +189,12 @@ namespace X360GameHack.UI.Pages
         /// </summary>
         public void BrowseSource(string path)
         {
+            if (_browseCard == null)
+            {
+                MainForm.Instance.Navigate(typeof(IsoPage));
+                MainForm.Instance.GetPage<IsoPage>().BrowseSource(path);
+                return;
+            }
             ShowSection((VStack)_browseCard.Parent);
             _noImage.Visible = false;
             _browseCard.Visible = true;
@@ -526,6 +530,32 @@ namespace X360GameHack.UI.Pages
             SwapTo(_browseIso, map);
         }
 
+        private void DeleteImageFiles()
+        {
+            string source = _browseIso;
+            var selected = BrowseSelected().ToList();
+            if (source == null || selected.Count == 0 || selected.Any(x => x.IsDirectory))
+            {
+                Dlg.Info("Delete from image", "Select one or more files in the image browser.");
+                return;
+            }
+            string output = PickSave("Save the image without the selected files",
+                Path.GetFileNameWithoutExtension(source) + " (edited).iso", "Disc image|*.iso");
+            if (output == null) return;
+            var paths = selected.Select(x => x.RelativePath).ToArray();
+            Run(null, "Writing the edited image", async () =>
+            {
+                using (var cts = new CancellationTokenSource())
+                using (Status.Begin("Removing " + paths.Length + " files from the image copy", cts))
+                {
+                    var progress = Status.NewProgress();
+                    await Task.Run(() => XisoBuilder.RemoveFiles(source, output, paths, progress, cts.Token), cts.Token);
+                    _modded = output;
+                    Log.Success("Edited image saved: " + output);
+                }
+            });
+        }
+
         /// <summary>Writes a copy of <paramref name="iso"/> with the given files replaced (path inside the image -> file on this PC).</summary>
         public void SwapTo(string iso, IDictionary<string, string> replacements, string output = null)
         {
@@ -594,13 +624,25 @@ namespace X360GameHack.UI.Pages
         {
             string src = WorkingFile.Has(WorkingFileKind.Iso) ? WorkingFile.Path : PickFile("Choose a disc image", "Disc images|*.iso;*.xiso;*.000|All files|*.*");
             if (src == null) return;
-            ShowConvert(GameFormat.Package);
-            AddGodImages(new[] { src }, true);
+            var conversion = OpenConversionPage();
+            conversion.ShowConvert(GameFormat.Package);
+            conversion.AddGodImages(new[] { src }, true);
+        }
+
+        private static IsoPage OpenConversionPage()
+        {
+            MainForm.Instance.Navigate(typeof(Convert360Page));
+            return MainForm.Instance.GetPage<Convert360Page>();
         }
 
         /// <summary>Shows the Convert tab with "Convert to" set to <paramref name="to"/>.</summary>
         public void ShowConvert(GameFormat to)
         {
+            if (_convertTab == null)
+            {
+                OpenConversionPage().ShowConvert(to);
+                return;
+            }
             _cvTo.SelectedIndex = to == GameFormat.Package ? 0 : to == GameFormat.Image ? 1 : 2;
             ShowSection(_convertTab);
         }
@@ -755,5 +797,13 @@ namespace X360GameHack.UI.Pages
                 finally { _start.Enabled = true; cts.Dispose(); }
             }
         }
+    }
+
+    public sealed class Convert360Page : IsoPage
+    {
+        public Convert360Page() : base(true) { }
+        public override string Title => "Convert 360 Game";
+        public override string Subtitle => "Convert disc images, Games on Demand packages, and extracted game folders.";
+        public override string PageGlyph => Glyph.Package;
     }
 }

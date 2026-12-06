@@ -312,13 +312,16 @@ namespace X360GameHack.Core.Formats
             }
         }
 
-        public byte[] ReadFile(StfsEntry e)
+        public byte[] ReadFile(StfsEntry e) => ReadFileHead(e, int.MaxValue);
+
+        internal byte[] ReadFileHead(StfsEntry e, int limit)
         {
             using (var ms = new MemoryStream())
             {
-                long remaining = e.Size;
+                long remaining = Math.Min(e.Size, limit);
                 foreach (int b in FileBlocks(e))
                 {
+                    if (remaining == 0) break;
                     var d = ReadBlock(b, true, out _);
                     int n = (int)Math.Min(BlockSize, remaining);
                     ms.Write(d, 0, n);
@@ -424,6 +427,14 @@ namespace X360GameHack.Core.Formats
             ReplaceFiles(packagePath, new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase) { { entryPath, content } });
         }
 
+        internal static void ReplaceFileIfUnchanged(string packagePath, string entryPath, byte[] original, byte[] content)
+        {
+            var wanted = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase) { { entryPath, content } };
+            byte[] originalHash = Sha1(original);
+            Apply(packagePath, wanted, null, v => v.SetFile(entryPath, content), expected:
+                new KeyValuePair<string, byte[]>(entryPath, originalHash));
+        }
+
         /// <summary>Replaces several files in one step: either all of them are written and verified, or nothing changes.</summary>
         public static void ReplaceFiles(string packagePath, IDictionary<string, byte[]> files)
         {
@@ -491,7 +502,8 @@ namespace X360GameHack.Core.Formats
             Apply(packagePath, new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase), removed, v => v.DeleteFile(entryPath));
         }
 
-        private static void Apply(string packagePath, Dictionary<string, byte[]> wanted, HashSet<string> removed, Action<Volume> edit, StfsMetadata header = null)
+        private static void Apply(string packagePath, Dictionary<string, byte[]> wanted, HashSet<string> removed, Action<Volume> edit,
+                                  StfsMetadata header = null, KeyValuePair<string, byte[]>? expected = null)
         {
             string tmp = packagePath + ".editing";
             File.Copy(packagePath, tmp, true);
@@ -499,6 +511,8 @@ namespace X360GameHack.Core.Formats
             {
                 var before = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);   // file -> SHA-1 of its content
                 var volume = Volume.Load(tmp, before);
+                if (expected.HasValue && (!before.TryGetValue(expected.Value.Key, out var hash) || !hash.SequenceEqual(expected.Value.Value)))
+                    throw new InvalidOperationException("The file in the package changed while the editor was open. Reopen it and apply your edits again.");
                 edit(volume);
                 volume.Save(tmp);
                 if (header != null) PatchHeader(tmp, header);

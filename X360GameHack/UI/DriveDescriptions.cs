@@ -80,6 +80,12 @@ namespace X360GameHack.UI
         {
             if (head != null && head.Length >= 4)
             {
+                switch (CodPak.Detect(name, head))
+                {
+                    case CodPakKind.GhostsSound: return "Call of Duty Ghosts sound pack";
+                    case CodPakKind.GhostsImage: return "Call of Duty Ghosts image pack";
+                    case CodPakKind.BlackOps2Image: return "Call of Duty Black Ops II image pack";
+                }
                 string magic = System.Text.Encoding.ASCII.GetString(head, 0, 4);
                 if (magic == "CON " || magic == "LIVE" || magic == "PIRS")
                 {
@@ -97,12 +103,16 @@ namespace X360GameHack.UI
                         return what + (h.DisplayName.Length > 0 && !kind.StartsWith("Unknown") ? "   [" + ShortKind(h.ContentType) + "]" : "");
                     }
                 }
-                if (magic == "XEX2") return "Xbox 360 program";
+                if (magic == "IWff" || magic == "TAff") return "Call of Duty FastFile format";
+                if (magic == "XEX2") return string.Equals(System.IO.Path.GetExtension(name), ".xexp", StringComparison.OrdinalIgnoreCase) ? "Xbox 360 XEX patch" : "Xbox 360 program";
                 if (magic == "XBEH") { string title = XbeTitle(head); return title.Length > 0 ? title + "   [Original Xbox program]" : "Original Xbox program"; }
                 if (magic == "XDBF") return "Achievements and settings (GPD)";
             }
             string ext = System.IO.Path.GetExtension(name ?? "").ToLowerInvariant();
             if (ext == ".xex") return "Xbox 360 program";
+            if (ext == ".xexp") return "Xbox 360 XEX patch";
+            if (ext == ".ff") return "Call of Duty FastFile format";
+            if (ext == ".bik") return "Bink video";
             if (ext == ".xbe") return "Original Xbox program";
             if (ext == ".gpd") return "Achievements and settings (GPD)";
             return "";

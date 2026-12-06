@@ -68,15 +68,18 @@ namespace X360GameHack.UI.Pages
             var entries = KnowledgeBase.Entries.Where(e => (_category == null || e.Category == _category) && (q.Length == 0 ||
                 e.Question.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
                 e.Answer.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                e.Category.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+                e.Category.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                UiLanguage.Text(e.Question).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                UiLanguage.Text(e.Answer).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                UiLanguage.Text(e.Category).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
             foreach (var group in entries.GroupBy(e => e.Category))
             {
-                _list.Add(new TextBlock(group.Key.ToUpperInvariant(), Theme.SmallBold, Theme.TextFaint) { Padding = new Padding(Theme.S(4), Theme.S(8), 0, 0) });
+                _list.Add(new TextBlock(UiLanguage.Text(group.Key).ToUpperInvariant(), Theme.SmallBold, Theme.TextFaint) { Padding = new Padding(Theme.S(4), Theme.S(8), 0, 0) });
                 foreach (var e in group) _items.Add(_list.Add(new QaItem(e, q.Length > 0)));
             }
             if (entries.Count == 0)
-                _list.Add(new TextBlock("Nothing matches \"" + q + "\". Try fewer or different words.", Theme.Body, Theme.TextDim));
-            _count.Text = entries.Count + " of " + KnowledgeBase.Entries.Count + " answers";
+                _list.Add(new TextBlock(UiLanguage.Format("Nothing matches \"{0}\". Try fewer or different words.", q), Theme.Body, Theme.TextDim));
+            _count.Text = UiLanguage.Format("{0} of {1} answers", entries.Count, KnowledgeBase.Entries.Count);
             _list.ResumeLayout();
             _list.PerformLayout();
         }

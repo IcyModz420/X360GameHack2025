@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="14.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -151,6 +151,10 @@
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
+    <Reference Include="winfsp-msil">
+      <HintPath>..\packages\winfsp.net.2.2.26323\lib\net35\winfsp-msil.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Properties\Resources.resx">
@@ -158,9 +162,16 @@
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
       <SubType>Designer</SubType>
     </EmbeddedResource>
+    <EmbeddedResource Include="UI\Translations.tsv">
+      <LogicalName>X360GameHack.Translations.tsv</LogicalName>
+    </EmbeddedResource>
+    <Compile Include="Core\Services\UiLanguage.cs" />
+    <Compile Include="Core\Services\FatxWindowsMount.cs" />
     <Compile Include="Core\Formats\BigEndian.cs" />
     <Compile Include="Core\Formats\ConSigning.cs" />
     <Compile Include="Core\Formats\Fatx.cs" />
+    <Compile Include="Core\Formats\Fatx.Usb.cs" />
+    <Compile Include="Core\Formats\Qcow2ImageStream.cs" />
     <Compile Include="Core\Formats\Fatx.Layout.cs" />
     <Compile Include="Core\Formats\Fatx.Write.cs" />
     <Compile Include="Core\Formats\DriveFormatter.cs" />
@@ -168,11 +179,29 @@
     <Compile Include="UI\RecoverDialog.cs" />
     <Compile Include="UI\GodEntryDialog.cs" />
     <Compile Include="Core\Formats\TreyarchStats.cs" />
+    <Compile Include="Core\Formats\CodFastFile.cs" />
+    <Compile Include="Core\Formats\CodPak.cs" />
+    <Compile Include="Core\Formats\OgXboxHddLock.cs" />
+    <Compile Include="Core\Formats\CodFastFile.Ghosts.cs" />
+    <Compile Include="Core\Formats\CodFastFile.Bo2.cs" />
+    <Compile Include="Core\Formats\CodFastFile.Bo1.cs" />
+    <Compile Include="Core\Formats\DeflateOptimal.cs" />
+    <Compile Include="Core\Formats\GscIw6.cs" />
+    <Compile Include="Core\Formats\GscIw6Decompiler.cs" />
+    <Compile Include="Core\Formats\GscNamesIw6.cs" />
+    <Compile Include="Core\Formats\GscNamesIw5.cs" />
+    <Compile Include="Core\Formats\GscT6.cs" />
+    <Compile Include="Core\Formats\GscHashesT6.cs" />
+    <Compile Include="Core\Formats\GscCompilerT6.cs" />
+    <Compile Include="Core\Formats\GscCompilerT6.Iw.cs" />
+    <Compile Include="Core\Formats\GscChecker.cs" />
+    <Compile Include="Core\Formats\GscBuiltinsWaw.cs" />
     <Compile Include="Core\Formats\FileSniffer.cs" />
     <Compile Include="Core\Formats\Stfs.cs" />
     <Compile Include="Core\Formats\Svod.cs" />
     <Compile Include="Core\Formats\GodConvert.cs" />
     <Compile Include="Core\Formats\Nand.cs" />
+    <Compile Include="Core\Formats\NandKernel.cs" />
     <Compile Include="Core\Services\GodTargets.cs" />
     <Compile Include="Core\Services\GameConvert.cs" />
     <Compile Include="Core\Services\AbgxSetup.cs" />
@@ -285,6 +314,9 @@
     <Compile Include="UI\AppLogo.cs" />
     <Compile Include="UI\Pages\DebuggerPage.cs" />
     <Compile Include="UI\Pages\GpdPage.cs" />
+    <Compile Include="UI\Pages\FastFilePage.cs" />
+    <Compile Include="UI\Pages\CodPakPage.cs" />
+    <Compile Include="UI\Pages\DashboardThemePage.cs" />
     <Compile Include="UI\Pages\PackageCreatorPage.cs" />
     <Compile Include="Core\Services\AbgxOptions.cs" />
     <Compile Include="Core\Services\AgentCli.cs" />

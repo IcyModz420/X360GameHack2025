@@ -8,7 +8,7 @@
 param([string]$ToolDir = "$PSScriptRoot\..\bin\Debug")
 $ErrorActionPreference = 'Stop'
 $file = "$PSScriptRoot\..\Core\Services\ToolIntegrity.cs"
-$names = 'xextool.exe', 'X360PkgTool.exe', 'XbeTool.exe', 'ISO2God.exe', 'JRunner.exe', 'JungleFlasher.exe', 'XBBC.exe', 'abgx360_v1.0.7_setup_hadzz.exe'
+$names = 'xextool.exe', 'X360PkgTool.exe', 'XbeTool.exe', 'ISO2God.exe', 'JRunner.exe', 'JungleFlasher.exe', 'XBBC.exe', 'abgx360_v1.0.7_setup_hadzz.exe', 'xenia_canary.exe', 'xemu.exe'
 $lines = foreach ($n in $names) {
     $p = Join-Path $ToolDir $n
     if (-not (Test-Path $p)) { throw "Missing tool: $p" }

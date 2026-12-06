@@ -1,0 +1,7 @@
+# X360GameHack development
+
+- This is the Windows working copy of X360GameHack v4, a C# WinForms application targeting .NET Framework 4.8.1. Format engines live in `X360GameHack/Core/Formats`. UI pages live in `X360GameHack/UI/Pages`. `Core/Services/AgentCli.cs` provides the shared CLI and MCP commands. See `AI.md` for the command contract and `TESTING.md` for recorded verification.
+- Start with the current source and working-tree diff. Preserve in-progress changes. Use Visual Studio MSBuild for local builds. Run release packaging, publishing, deployment, and actions against the owner's GitHub only when explicitly requested.
+- Verify format and engine changes on copies of real files. Compare native replacements with the established reference tool byte for byte where the format permits it. Exercise the normal UI or CLI path. Record the actual evidence in `TestStatus.cs` and `TESTING.md` when a feature passes its end-to-end check. Keep BETA on features with partial or harness-only coverage.
+- Keep common UI workflows one click, with optional inputs under Advanced. Preserve valid output on no-op edits. Use the existing path safety, backup, and verification mechanisms when changing files.
+- Preserve the privilege boundary. The main application runs unelevated. The installed DiskReader helper handles privileged physical-drive access. Use the existing bundled-tool verification and pass untrusted input as data.

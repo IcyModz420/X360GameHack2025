@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -32,6 +32,15 @@ namespace X360GameHack.UI.Pages
 
             // ================================================================ Appearance
             var look = AddSection("Appearance", Glyph.Image);
+            var languageCard = AddCard("Language", null, Glyph.Globe, look);
+            var language = new XCombo { Width = Theme.S(220) };
+            foreach (string name in UiLanguage.Choices) language.Items.Add(name);
+            language.SelectedIndex = UiLanguage.IndexOf(s.LanguageCode);
+            var languageRow = new WrapPanel();
+            languageRow.Add(language);
+            languageRow.Add(Btn("Apply language", Glyph.Check, () =>
+                Shell.Current?.ApplyLanguage(UiLanguage.CodeAt(language.SelectedIndex)), BtnKind.Primary));
+            languageCard.Add(languageRow);
             var themes = AddCard("Themes", "Pick a theme and press Apply (or double-click it). Make your own with New theme - your themes are saved in your settings and can be exported to share.", Glyph.Image, look);
             themes.Add(_tiles);
             var themeButtons = Buttons(themes,
@@ -100,7 +109,8 @@ namespace X360GameHack.UI.Pages
             PathRow(paths, "Saves folder", () => s.SavesFolder, v => s.SavesFolder = v, true, s.SavesFolderResolved);
             PathRow(paths, "ISO extract folder", () => s.ExtractPath, v => s.ExtractPath = v, true, "Next to each ISO");
             PathRow(paths, "Xenia (xenia_canary.exe)", () => Tools.Xenia, v => s.XeniaPath = v, false, "Not set");      // preset to the bundled Xenia Canary
-            PathRow(paths, "xemu (xemu.exe)", () => s.XemuPath, v => s.XemuPath = v, false, "Not set");
+            PathRow(paths, "xemu (xemu.exe)", () => Tools.Xemu, v => s.XemuPath = v, false, "Not set");           // preset to the bundled xemu
+            PathRow(paths, "Bink video player", () => s.BinkPlayerPath, v => s.BinkPlayerPath = v, false, "Windows file association");
 
             var cmds = AddCard("Default tool commands", "Used by the custom-command boxes. Keep -r mrbdiyvklc (not -r a): \"a\" also zeroes the Media ID, which breaks title updates.", Glyph.Code, folders);
             TextSetting(cmds, "xextool (XEX Tool)", () => s.XexCustomCommand, v => s.XexCustomCommand = v);
@@ -116,7 +126,7 @@ namespace X360GameHack.UI.Pages
             // ================================================================ Network
             var net = AddSection("Network", Glyph.Network);
             var ncols = AddColumns(2, 400, net);
-            var xbdm = AddCard("Console (XBDM)", "Used by Neighborhood, Console and Peek Poker.", Glyph.Console, ncols);
+            var xbdm = AddCard("Console (XBDM)", "Used by Neighborhood, Console and Cheat Engine.", Glyph.Console, ncols);
             TextSetting(xbdm, "Console IP", () => s.XbdmIp, v => s.XbdmIp = v.Trim());
             Toggle(xbdm, "Connect to this console at startup", s.XbdmAutoConnect, v => s.XbdmAutoConnect = v);
             var other = AddCard("Other", null, Glyph.Globe, ncols);
@@ -194,7 +204,7 @@ namespace X360GameHack.UI.Pages
                 if (v == null) return;
                 set(v); box.Text = v; AppSettings.Save(); Log.Info(label + ": " + v);
             });
-            var clear = Btn("", Glyph.Clear, () => { set(""); box.Text = ""; AppSettings.Save(); });
+            var clear = Btn("", Glyph.Clear, () => { set(""); box.Text = get() ?? ""; AppSettings.Save(); });
             Tip.Set(clear, "Use the default");
             Field(card, label, box, browse, clear);
         }

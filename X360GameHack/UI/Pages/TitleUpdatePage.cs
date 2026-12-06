@@ -145,7 +145,14 @@ namespace X360GameHack.UI.Pages
         {
             // a game or an update dropped while this page is open is meant for this page: stay here
             var k = WorkingFile.Kind;
-            if (Visible && MainForm.Instance != null && (k == WorkingFileKind.Xex || k == WorkingFileKind.Iso || k == WorkingFileKind.Package)) MainForm.Instance.KeepPage = true;
+            if (k != WorkingFileKind.Xex && k != WorkingFileKind.Iso && k != WorkingFileKind.Package)
+            {
+                _g = null;
+                _tu = null;
+                _gameProblem = null;
+                _updateProblem = null;
+            }
+            else if (Visible && MainForm.Instance != null) MainForm.Instance.KeepPage = true;
             TakeWorkingFile();
         }
 

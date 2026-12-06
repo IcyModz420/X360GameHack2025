@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -40,6 +40,24 @@ namespace X360GameHack.Core.Services
                 if (!string.IsNullOrWhiteSpace(s.XeniaPath) && File.Exists(s.XeniaPath)) return s.XeniaPath;
                 if (File.Exists(BundledXenia)) { s.XeniaPath = BundledXenia; return BundledXenia; }
                 return s.XeniaPath ?? "";
+            }
+        }
+
+        /// <summary>The xemu emulator that ships with the program.</summary>
+        public static string BundledXemu => Path_("xemu.exe");
+
+        /// <summary>
+        /// The xemu to use: the one chosen in Settings or xemu Setup when that file exists, otherwise the bundled one
+        /// (which is then also written into the setting, so Settings shows where it is).
+        /// </summary>
+        public static string Xemu
+        {
+            get
+            {
+                var s = AppSettings.Current;
+                if (!string.IsNullOrWhiteSpace(s.XemuPath) && File.Exists(s.XemuPath.Trim())) return s.XemuPath.Trim();
+                if (File.Exists(BundledXemu)) { s.XemuPath = BundledXemu; return BundledXemu; }
+                return s.XemuPath ?? "";
             }
         }
         public static string XbeTool => Path_("XbeTool.exe");
@@ -149,6 +167,12 @@ namespace X360GameHack.Core.Services
             if (TestOpenFolder != null) { TestOpenFolder(path); return; }
             try
             {
+                if (Security.AntiAdmin.IsWine())
+                {
+                    string dir = File.Exists(path) ? Path.GetDirectoryName(path) : Directory.Exists(path) ? path : null;
+                    if (dir != null) Process.Start(new ProcessStartInfo(Path.GetFullPath(dir)) { UseShellExecute = true })?.Dispose();
+                    return;
+                }
                 if (File.Exists(path)) Process.Start(WindowsExe("explorer.exe"), "/select,\"" + Path.GetFullPath(path) + "\"")?.Dispose();
                 else if (Directory.Exists(path)) Process.Start(WindowsExe("explorer.exe"), "\"" + Path.GetFullPath(path) + "\"")?.Dispose();
             }

@@ -30,6 +30,7 @@ namespace X360GameHack.UI.Pages
         /// <summary>The boot chain decrypted (with the CPU key once the keyvault is unlocked; zeros before, as J-Runner does).</summary>
         private List<NandDecryptedStage> _chain = new List<NandDecryptedStage>();
         private bool _chainHasCpuKey;
+        private int _loadVersion;
         private readonly KvGrid _dump = new KvGrid(), _smc = new KvGrid(), _smcConfig = new KvGrid(), _kvGrid = new KvGrid(), _checks = new KvGrid(), _lockdown = new KvGrid();
         private readonly ListView _boot = ListStyle.Create(("Stage", 80), ("Build", 70), ("Offset", 90), ("Size", 90), ("Flags", 60), ("What it is", 330), ("Decrypted with", 260));
         private readonly ListView _files = ListStyle.Create(("Name", 240), ("Size", 110), ("First unit", 90), ("Units", 70), ("Stored", 120));
@@ -63,6 +64,12 @@ namespace X360GameHack.UI.Pages
                 Btn("Save the selected stage (as stored)...", Glyph.Save, () => SaveStage(false)),
                 Btn("Save the selected stage (decrypted)...", Glyph.Save, () => SaveStage(true)));
             _needsDump.Add(boot);
+            var kernel = AddCard("Kernel and hypervisor",
+                "Export xboxkrnl.exe and hypervisor.bin from the base stage or a dashboard update stored in a patch slot.", Glyph.Download);
+            Buttons(kernel,
+                Btn("Extract base kernel and hypervisor...", Glyph.Download, () => ExtractKernel(null)),
+                Btn("Extract dashboard kernel and hypervisor...", Glyph.Download, ExtractDashboardKernel, BtnKind.Primary));
+            _needsDump.Add(kernel);
             var smc = AddCard("SMC", "The system management controller's program, decrypted with its published key.", Glyph.Flash);
             smc.Add(_smc);
             Buttons(smc,
@@ -145,25 +152,37 @@ namespace X360GameHack.UI.Pages
 
         public override void OnWorkingFileChanged()
         {
+            int version = ++_loadVersion;
+            _nand = null;
+            _kv = null;
+            _fcrtDec = null;
+            _chain = new List<NandDecryptedStage>();
+            _chainHasCpuKey = false;
+            _cpuKey.Text = "";
             bool has = WorkingFile.Kind == WorkingFileKind.Nand;
-            foreach (var c in _needsDump) c.Visible = has;
+            foreach (var c in _needsDump) c.Visible = false;
             _empty.Visible = !has;
-            if (!has) { _nand = null; _kv = null; _fcrtDec = null; _chain = new List<NandDecryptedStage>(); _chainHasCpuKey = false; _cpuKey.Text = ""; return; }
+            if (!has) return;
             string path = WorkingFile.Path;
             Run(null, "Reading the flash dump", async () =>
             {
-                var n = await Task.Run(() => NandImage.Open(path));
-                var chain = await Task.Run(() => n.DecryptBootChain(null));
-                if (path != WorkingFile.Path) return;
+                NandImage n;
+                List<NandDecryptedStage> chain;
+                try
+                {
+                    (n, chain) = await Task.Run(() =>
+                    {
+                        var image = NandImage.Open(path);
+                        return (image, image.DecryptBootChain(null));
+                    });
+                }
+                catch (Exception) when (version != _loadVersion || IsDisposed) { return; }
+                if (version != _loadVersion || IsDisposed) return;
                 _nand = n;
-                _kv = null;
-                _fcrtDec = null;
                 _chain = chain;
-                _chainHasCpuKey = false;
                 ShowDump();
                 // J-Runner keeps the CPU key in cpukey.txt next to the console's dumps
                 string keyFile = Path.Combine(Path.GetDirectoryName(path), "cpukey.txt");
-                _cpuKey.Text = "";
                 if (File.Exists(keyFile))
                 {
                     try
@@ -174,6 +193,7 @@ namespace X360GameHack.UI.Pages
                     catch { }
                 }
                 if (_kv == null) ShowKv();
+                foreach (var c in _needsDump) c.Visible = true;
                 Body.PerformLayout();
             });
         }
@@ -490,6 +510,48 @@ namespace X360GameHack.UI.Pages
                     return (warn != null ? warn + " " : "") + "the keyvault was swapped (" + kv.Length + " bytes); the new dump read back correctly.";
                 });
                 Log.Success(note + " Saved " + dest + ". Flash it on an RGH / JTAG console with that keyvault's own CPU key, and keep the original as a backup (not tested on a console yet).");
+            });
+        }
+
+        private void ExtractDashboardKernel()
+        {
+            var nand = _nand;
+            if (nand == null) return;
+            var slots = nand.Bootloaders.Where(s => s.Slot >= 0 && (s.Magic == "CG" || s.Magic == "SG"))
+                .OrderByDescending(s => s.Build).ThenBy(s => s.Slot).ToList();
+            string title = UiLanguage.Text("Extract dashboard kernel and hypervisor...");
+            if (slots.Count == 0)
+            {
+                Dlg.Info(title, UiLanguage.Text("This dump contains no dashboard update slots."));
+                return;
+            }
+            int pick = slots.Count == 1 ? 0 : Dlg.Choose(title, UiLanguage.Text("Choose a dashboard update slot."),
+                slots.Select(s => UiLanguage.Format("Slot {0} · Build {1}", s.Slot, s.Build)).ToList());
+            if (pick >= 0 && ReferenceEquals(nand, _nand)) ExtractKernel(slots[pick].Slot);
+        }
+
+        private void ExtractKernel(int? slot)
+        {
+            var nand = _nand;
+            var chain = _chain;
+            if (nand == null) return;
+            string parent = PickFolder(UiLanguage.Text("Choose a folder for the extracted kernel and hypervisor."));
+            if (parent == null) return;
+
+            string status = slot.HasValue ? "Extracting the dashboard kernel and hypervisor" : "Extracting the base kernel and hypervisor";
+            Run(null, UiLanguage.Text(status), async () =>
+            {
+                var result = await Task.Run(() =>
+                {
+                    var image = slot.HasValue ? NandKernel.ReadPatched(nand, chain, slot.Value) : NandKernel.ReadBase(chain);
+                    string suffix = slot.HasValue ? $" - dashboard {image.Build} slot {slot.Value}" : " - base " + image.Build;
+                    string folder = Path.Combine(parent, Path.GetFileNameWithoutExtension(nand.Path) + suffix);
+                    image.Save(folder);
+                    return (image.Build, Folder: folder);
+                });
+                Log.Success(slot.HasValue
+                    ? UiLanguage.Format("Exported dashboard build {0} from slot {1} to {2}", result.Build, slot.Value, result.Folder)
+                    : UiLanguage.Format("Exported base build {0} to {1}", result.Build, result.Folder));
             });
         }
 

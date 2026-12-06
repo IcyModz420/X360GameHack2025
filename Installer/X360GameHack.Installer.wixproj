@@ -9,7 +9,7 @@
     <StagingDir Condition="'$(StagingDir)' == ''">$(MSBuildThisFileDirectory)..\dist\X360GameHack</StagingDir>
     <!-- the program's own version (Pastebin.Version), passed in by build-release.ps1: every release must have a
          higher one, or the installer of an update does not replace the older copy -->
-    <ProductVersion Condition="'$(ProductVersion)' == ''">4.0.0</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">4.1.1</ProductVersion>
     <DefineConstants>StagingDir=$(StagingDir);ProductVersion=$(ProductVersion)</DefineConstants>
     <!--
       ICE38 / ICE43 / ICE57 assume a per-user install and flag the Start-menu shortcut of any per-machine

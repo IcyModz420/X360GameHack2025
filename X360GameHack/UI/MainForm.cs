@@ -224,8 +224,8 @@ namespace X360GameHack.UI
             };
             stack.Add(brand);
 
-            void Section(string name) => stack.Add(new TextBlock(name, Theme.SmallBold, Theme.TextFaint)
-            { Height = Theme.S(22), Flags = TextFormatFlags.Bottom | TextFormatFlags.NoPadding, Padding = new Padding(Theme.S(12), 0, 0, 0) });
+            void Section(string name) => stack.Add(new TextBlock(UiLanguage.Text(name), Theme.SmallBold, Theme.TextFaint)
+            { Height = Theme.S(22), Flags = TextFormatFlags.WordBreak | TextFormatFlags.Bottom | TextFormatFlags.NoPadding, Padding = new Padding(Theme.S(12), 0, 0, 0) });
 
             void Item(string text, string glyph, Type page)
             {
@@ -251,16 +251,20 @@ namespace X360GameHack.UI
             Item("Title Updates", Glyph.Download, typeof(TitleUpdatePage));
             Item("X360Packages", Glyph.Package, typeof(PackagePage));
             Item("Xbox ISOs", Glyph.Disc, typeof(IsoPage));
+            Item("Convert 360 Game", Glyph.Package, typeof(Convert360Page));
+            Item("CoD FastFiles", Glyph.Code, typeof(FastFilePage));       // Call of Duty .ff editor
+            Item("CoD Asset Packs", Glyph.Package, typeof(CodPakPage));
             Item("Original Xbox (OG)", Glyph.Game, typeof(XbePage));
             Item("Xenia", Glyph.Play, typeof(XeniaPage));                // games, saves, profiles, patches and setup as tabs
+            Item("xemu", Glyph.Game, typeof(XemuPage));
             Section("SAVES & CONTENT");
-            Item("Saves", Glyph.Save, typeof(SavePage));             // also holds "Create a save" and the GPD viewer as tabs
+            Item("Saves", Glyph.Save, typeof(SavePage));
             Item("Profiles", Glyph.Profile, typeof(ProfilePage));
             Item("Drive Explorer", Glyph.Hdd, typeof(DriveExplorerPage));
             Section("CONSOLE");
             Item("Neighborhood", Glyph.Network, typeof(NeighborhoodPage));
             Item("Console", Glyph.Console, typeof(ConsolePage));
-            Item("Peek Poker", Glyph.Memory, typeof(PeekPokePage));
+            Item("Cheat Engine", Glyph.Memory, typeof(PeekPokePage));
             Item("Debugger", Glyph.Bug, typeof(DebuggerPage));
             Item("FTP", Glyph.Globe, typeof(FtpPage));
             Item("Console Setup", Glyph.Usb, typeof(SetupPage));
@@ -285,7 +289,7 @@ namespace X360GameHack.UI
             _header.BackColor = Theme.Window;
             _header.Padding = new Padding(Theme.S(28), Theme.S(16), Theme.S(28), Theme.S(4));
             _pageTitle.Flags = TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
-            _pageSubtitle.Flags = TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+            _pageSubtitle.Flags = TextFormatFlags.NoPadding | TextFormatFlags.WordBreak;
             _header.Controls.Add(_pageTitle);
             _header.Controls.Add(_pageBeta);
             Tip.Set(_pageBeta, Theme.BetaTip);
@@ -301,7 +305,7 @@ namespace X360GameHack.UI
         {
             int chipW = Math.Min(Theme.S(420), _header.Width / 2);
             _fileChip.SetBounds(_header.Width - _header.Padding.Right - chipW, Theme.S(18), chipW, Theme.S(52));
-            int w = _fileChip.Left - _header.Padding.Left - Theme.S(16);
+            int w = Math.Max(1, _fileChip.Left - _header.Padding.Left - Theme.S(16));
             int titleW = w;
             if (_pageBeta.Visible)
             {
@@ -310,7 +314,12 @@ namespace X360GameHack.UI
                 _pageBeta.SetBounds(_header.Padding.Left + titleW, Theme.S(14), Theme.BetaWidth + Theme.S(2), Theme.S(36));
             }
             _pageTitle.SetBounds(_header.Padding.Left, Theme.S(14), titleW, Theme.S(36));
-            _pageSubtitle.SetBounds(_header.Padding.Left, Theme.S(50), w, Theme.S(22));
+            int subtitleWidth = Math.Max(1, _header.Width - _header.Padding.Horizontal);
+            int subtitleHeight = _pageSubtitle.MeasureHeight(subtitleWidth);
+            int subtitleY = _fileChip.Bottom + Theme.S(4);
+            _pageSubtitle.SetBounds(_header.Padding.Left, subtitleY, subtitleWidth, subtitleHeight);
+            int headerHeight = subtitleY + subtitleHeight + Theme.S(8);
+            if (_header.Height != headerHeight) _header.Height = headerHeight;
         }
 
         /// <summary>The BETA pill next to the page title (nothing on the page has been tested yet).</summary>
@@ -387,7 +396,7 @@ namespace X360GameHack.UI
             _statusText.ForeColor = Theme.TextDim;
             _statusText.Font = Theme.Small;
             _statusText.TextAlign = ContentAlignment.MiddleLeft;
-            _statusText.Text = "Ready";
+            _statusText.Text = UiLanguage.Text("Ready");
             _statusText.AutoEllipsis = true;
 
             _connText.AutoSize = false;
@@ -437,7 +446,8 @@ namespace X360GameHack.UI
         private static readonly Dictionary<Type, Type> HostedIn = new Dictionary<Type, Type>
         {
             { typeof(PackageCreatorPage), typeof(SavePage) },
-            { typeof(GpdPage), typeof(SavePage) },
+            { typeof(GpdPage), typeof(ProfilePage) },
+            { typeof(DashboardThemePage), typeof(PackagePage) },
             { typeof(XeniaPatchesPage), typeof(XeniaPage) },          // tabs of related pages keep the sidebar short
             { typeof(XeniaSetupPage), typeof(XeniaPage) },
             { typeof(XeniaSettingsPage), typeof(XeniaPage) },
@@ -482,21 +492,21 @@ namespace X360GameHack.UI
             }
             var page = EnsurePage(pageType);
             string nav = _nav.FirstOrDefault(n => n.PageType == pageType)?.Text;
-            if (_current == page) { page.OnActivated(); page.ActivateHosted(); BetaMarks.Apply(page, nav); return; }
+            if (_current == page) { page.OnActivated(); page.ActivateHosted(); Theme.EnsureThemeBackgrounds(page); BetaMarks.Apply(page, nav); return; }
             SuspendLayout();
             if (_current != null) { _current.OnDeactivated(); _current.Visible = false; }
             _current = page;
             page.Visible = true;
             ResumeLayout();
-            _pageTitle.Text = page.Title;
-            _pageSubtitle.Text = page.Subtitle;
+            _pageTitle.Text = UiLanguage.Text(page.Title);
+            _pageSubtitle.Text = UiLanguage.Text(page.Subtitle);
             _pageBeta.Visible = nav != null && BetaMarks.PageIsBeta(nav);
             LayoutHeader();
             foreach (var n in _nav) n.Selected = n.PageType == pageType;
             AppSettings.Current.LastPage = pageType.Name;
             page.OnActivated();
             page.ActivateHosted();
-            BetaMarks.Apply(page, nav);
+            Theme.EnsureThemeBackgrounds(page); BetaMarks.Apply(page, nav);
         }
 
         public T GetPage<T>() where T : PageBase => (T)EnsurePage(typeof(T));
@@ -580,12 +590,25 @@ namespace X360GameHack.UI
                 case WorkingFileKind.Iso: Navigate(typeof(IsoPage)); break;
                 case WorkingFileKind.Xbe: Navigate(typeof(XbePage)); break;
                 case WorkingFileKind.Gpd: Navigate(typeof(GpdPage)); break;
+                case WorkingFileKind.CodPak: Navigate(typeof(CodPakPage)); break;
                 case WorkingFileKind.Nand: Navigate(typeof(NandPage)); break;
+                case WorkingFileKind.FastFile:
+                    Navigate(typeof(FastFilePage));
+                    GetPage<FastFilePage>().OpenPath(WorkingFile.Path, null);
+                    break;
                 case WorkingFileKind.DriveImage:
                     Navigate(typeof(DriveExplorerPage));
                     GetPage<DriveExplorerPage>().OpenImageFile(WorkingFile.Path);
                     break;
                 case WorkingFileKind.Unknown:
+                    string extension = Path.GetExtension(WorkingFile.Path);
+                    if (_current is XexHackerPage ||
+                        string.Equals(extension, ".dat", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(extension, ".bin", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Navigate(typeof(XexHackerPage));
+                        break;
+                    }
                     Dlg.Warn("Unknown file", "X360GameHack could not identify this file.\n\nSupported: XEX, STFS packages (CON/LIVE/PIRS, usually no extension), saves, ISO/XISO disc images, XBE files, " +
                              "flash (NAND) dumps and Xbox hard drive images.\n\nYou can still inspect it in the XEX Disassembler hex editor.");
                     break;
@@ -658,7 +681,7 @@ namespace X360GameHack.UI
                 if (Status.Percent >= 0) _progress.Value = Status.Percent;
                 _cancelBtn.Visible = busy && Status.Cancel != null;
                 _statusText.ForeColor = Theme.TextDim;
-                _statusText.Text = busy ? Status.Text : "Ready";
+                _statusText.Text = busy ? Status.Text : UiLanguage.Text("Ready");
                 UseWaitCursor = false;
                 LayoutStatus();
             });
@@ -791,12 +814,12 @@ namespace X360GameHack.UI
             string state;
             switch (info.State)
             {
-                case VersionState.Latest: state = "Latest Version"; break;
-                case VersionState.Preview: state = "Preview Version"; break;
-                case VersionState.Outdated: state = "Not The Latest Version (" + info.Latest + " is out)"; break;
-                default: state = check != null && check.State != UpdateCheckState.Ok ? check.Short : "Offline"; break;
+                case VersionState.Latest: state = UiLanguage.Text("Latest Version"); break;
+                case VersionState.Preview: state = UiLanguage.Text("Preview Version"); break;
+                case VersionState.Outdated: state = UiLanguage.Format("Not The Latest Version ({0} is out)", info.Latest); break;
+                default: state = check != null && check.State != UpdateCheckState.Ok ? UiLanguage.Text(check.Short) : UiLanguage.Text("Offline"); break;
             }
-            return "  ||  " + state + (string.IsNullOrEmpty(opens) ? "" : "  ||  Opened " + opens + " times!");
+            return "  ||  " + state + (string.IsNullOrEmpty(opens) ? "" : "  ||  " + UiLanguage.Format("Opened {0} times!", opens));
         }
 
         /// <summary>Supports "Open with" (a file path argument) and --page &lt;Name&gt; to start on a page.</summary>
@@ -927,7 +950,7 @@ namespace X360GameHack.UI
                     Theme.Blend(fg, Theme.AccentHover, _on), TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
                 int rightReserve = WarnText != null ? Theme.WarnWidth(WarnText) + Theme.S(4) : (Beta ? Theme.BetaWidth + Theme.S(4) : 0);
                 int textW = Width - Theme.S(48) - rightReserve;
-                TextRenderer.DrawText(g, Text, _selected ? Theme.BodyBold : Theme.Body, new Rectangle(Theme.S(44), 0, textW, Height),
+                TextRenderer.DrawText(g, UiLanguage.Text(Text), _selected ? Theme.BodyBold : Theme.Body, new Rectangle(Theme.S(44), 0, textW, Height),
                     fg, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 if (WarnText != null) Theme.DrawWarn(g, Width - Theme.S(8), Height / 2, Theme.Sidebar, WarnText);
                 else if (Beta) Theme.DrawBeta(g, Width - Theme.BetaWidth - Theme.S(8), Height / 2, Theme.Sidebar);
@@ -991,6 +1014,8 @@ namespace X360GameHack.UI
                     case WorkingFileKind.Gpd: glyph = Glyph.List; break;
                     case WorkingFileKind.Nand: glyph = Glyph.Hdd; break;
                     case WorkingFileKind.DriveImage: glyph = Glyph.Hdd; break;
+                    case WorkingFileKind.FastFile: glyph = Glyph.Code; break;
+                    case WorkingFileKind.CodPak: glyph = Glyph.Package; break;
                 }
                 TextRenderer.DrawText(g, glyph, Theme.IconLarge, new Rectangle(Theme.S(8), 0, Theme.S(40), Height),
                     has ? Theme.Accent : Theme.TextFaint, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
@@ -1002,8 +1027,8 @@ namespace X360GameHack.UI
                 if (has) DrawIconBtn(g, _clearRect, Glyph.Cancel, _hover == 3);
 
                 int tx = Theme.S(52), tw = _openRect.Left - tx - Theme.S(6);
-                string name = has ? WorkingFile.Name : "No working file";
-                string sub = has ? FileSniffer.Describe(WorkingFile.Kind) + "  •  " + WorkingFile.SizeText : "Drop a file or click to open";
+                string name = has ? WorkingFile.Name : UiLanguage.Text("No working file");
+                string sub = has ? UiLanguage.Text(FileSniffer.Describe(WorkingFile.Kind)) + "  •  " + WorkingFile.SizeText : UiLanguage.Text("Drop a file or click to open");
                 TextRenderer.DrawText(g, name, Theme.BodyBold, new Rectangle(tx, Theme.S(8), tw, Theme.S(20)), has ? Theme.Text : Theme.TextDim,
                     TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                 TextRenderer.DrawText(g, sub, Theme.Small, new Rectangle(tx, Theme.S(28), tw, Theme.S(18)), Theme.TextDim,

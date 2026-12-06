@@ -157,7 +157,7 @@ namespace X360GameHack.UI
                     OnSectionChanged();
                 };
             }
-            var section = new VStack { Spacing = Body.Spacing, Padding = new Padding(0), AutoHeight = Body.AutoHeight };
+            var section = new VStack { Spacing = Body.Spacing, Padding = new Padding(0), AutoHeight = Body.AutoHeight, BackColor = Theme.Window };
             Body.Controls.Add(section);
             Tabs.AddTab(title, glyph, section);
             if (!Body.AutoHeight && Tabs.SelectedPanel == section) Body.FillChild = section;
@@ -271,7 +271,7 @@ namespace X360GameHack.UI
         {
             var b = new XButton(text, glyph, kind);
             if (onClick != null) b.Click += (s, e) => onClick();
-            if (tip != null) Tip.Set(b, tip);
+            if (tip != null) Tip.Set(b, UiLanguage.Text(tip));
             return b;
         }
 
@@ -287,7 +287,7 @@ namespace X360GameHack.UI
             var row = new HStack { Height = Theme.S(34) };
             if (label != null)
             {
-                var tb = new TextBlock(label, Theme.Body, Theme.TextDim)
+                var tb = new TextBlock(UiLanguage.Text(label), Theme.Body, Theme.TextDim)
                 {
                     Height = Theme.S(30),
                     Flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding
@@ -310,7 +310,7 @@ namespace X360GameHack.UI
 
         protected static TextBlock Note(Control parent, string text, System.Drawing.Color? color = null)
         {
-            var t = new TextBlock(text, Theme.Small, color ?? Theme.TextDim);
+            var t = new TextBlock(UiLanguage.Text(text), Theme.Small, color ?? Theme.TextDim);
             parent.Controls.Add(t);
             return t;
         }

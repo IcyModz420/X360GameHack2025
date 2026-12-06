@@ -107,7 +107,7 @@ namespace X360GameHack.UI.Pages
 
     public sealed class PeekPokePage : PageBase
     {
-        public override string Title => "Peek Poker";
+        public override string Title => "Cheat Engine";
         public override string Subtitle => "Live memory viewer and editor - for a console over XBDM, or for a game running in Xenia. Values are big-endian (PowerPC).";
         public override string PageGlyph => Glyph.Memory;
 
@@ -133,8 +133,12 @@ namespace X360GameHack.UI.Pages
         private readonly XTextBox _scanStart = new XTextBox("Start", false, true) { Width = Theme.S(120) };
         private readonly XTextBox _scanLen = new XTextBox("Length", false, true) { Width = Theme.S(110) };
         private readonly XTextBox _scanValue = new XTextBox("Value to find", false, true);
+        private readonly XCombo _scanFilter = new XCombo { Width = Theme.S(190) };
         private readonly ListView _scanResults = ListStyle.Create(("Address", 120), ("Value", 160));
-        private List<uint> _hits = new List<uint>();
+        private List<(uint Address, byte[] Value)> _hits = new List<(uint, byte[])>();
+        private PokeType _scanType;
+        private string _scanTarget;
+        private bool _scanning;
 
         private readonly ListView _regions = ListStyle.Create(("Base", 110), ("Size", 100), ("Protection", 200));
         private readonly Segmented _target = new Segmented("Console (XBDM)", "Xenia (this PC)");
@@ -231,16 +235,19 @@ namespace X360GameHack.UI.Pages
             // ---------- search
             Into = AddSection("Search & regions", Glyph.List);
             var scanCols = AddColumns(2, 440);
-            var scan = AddCard("Memory search", "First scan finds every match in the range; next scan keeps only addresses that now hold the new value.", Glyph.Search, scanCols);
+            var scan = AddCard("Memory search", "Find an initial value, then filter the matches by value or by changes since the previous scan.", Glyph.Search, scanCols);
             _scanStart.Text = "82000000";
             _scanLen.Text = "0x1000000";
             var sr = new HStack();
             sr.Add(_scanStart); sr.Add(_scanLen); sr.Add(_scanValue); sr.FillChild = _scanValue;
             scan.Add(sr);
+            _scanFilter.Items.AddRange(new object[] { "Exact value", "Changed", "Unchanged" });
+            _scanFilter.SelectedIndex = 0;
+            Field(scan, "Next scan", _scanFilter).FillChild = null;
             Buttons(scan,
                 Btn("First scan", Glyph.Search, () => Scan(true), BtnKind.Primary),
                 Btn("Next scan", Glyph.Refresh, () => Scan(false)),
-                Btn("Clear", Glyph.Clear, () => { _hits.Clear(); _scanResults.Items.Clear(); }));
+                Btn("Clear", Glyph.Clear, () => { if (!_scanning) { _hits.Clear(); _scanResults.Items.Clear(); } }));
             Note(scan, "Uses the type selected in 'Read / write a value'. Double-click a result to view it.");
             _scanResults.Height = Theme.S(170);
             scan.Add(_scanResults);
@@ -463,7 +470,7 @@ namespace X360GameHack.UI.Pages
                 li.SubItems.Add("0x" + e.Address.ToString("X8"));
                 li.SubItems.Add(e.Type.ToString());
                 li.SubItems.Add(e.Value);
-                li.SubItems.Add(e.Frozen ? "❄ Yes" : "");
+                li.SubItems.Add(e.Frozen ? UiLanguage.Text("❄ Yes") : "");
                 if (e.Frozen) li.ForeColor = Theme.Info;
                 _trainer.Items.Add(li);
             }
@@ -564,96 +571,139 @@ namespace X360GameHack.UI.Pages
 
         private void Scan(bool first)
         {
+            if (_scanning) return;
             if (!Ready()) return;
-            uint start, len;
-            byte[] pattern;
+            uint start = 0, len = 0;
+            byte[] pattern = null;
             var t = SelectedType;
+            int filter = first ? 0 : _scanFilter.SelectedIndex;
+            string target = MemoryTargets.UseXenia ? "Xenia" : ConsoleService.Ip;
+            if (!first && (_hits.Count == 0 || _scanTarget != target))
+            {
+                Dlg.Info("Next scan", "Run a first scan for this target.");
+                return;
+            }
+            if (!first && filter != 0 && t != _scanType)
+            {
+                Dlg.Info("Next scan", "Select the value type from the previous scan to compare it.");
+                return;
+            }
             try
             {
-                start = ParseAddr(_scanStart.Text);
-                len = ParseLength(_scanLen.Text);
-                pattern = PokeValue.Encode(t, _scanValue.Text);
-                if (t == PokeType.AsciiString || t == PokeType.UnicodeString)
-                    pattern = pattern.Take(pattern.Length - (t == PokeType.AsciiString ? 1 : 2)).ToArray(); // no terminator when searching
-                if (pattern.Length == 0) throw new FormatException("Enter a value to search for.");
+                if (first)
+                {
+                    start = ParseAddr(_scanStart.Text);
+                    len = ParseLength(_scanLen.Text);
+                    if ((ulong)start + len > 0x100000000ul) throw new FormatException("The memory range exceeds the Xbox address space.");
+                }
+                if (filter == 0)
+                {
+                    pattern = PokeValue.Encode(t, _scanValue.Text);
+                    if (t == PokeType.AsciiString || t == PokeType.UnicodeString)
+                        pattern = pattern.Take(pattern.Length - (t == PokeType.AsciiString ? 1 : 2)).ToArray();
+                    if (pattern.Length == 0) throw new FormatException("Enter a value to search for.");
+                }
             }
             catch (Exception ex) { Dlg.Warn("Search", ex.Message); return; }
-            if (!first && _hits.Count == 0) { Dlg.Info("Next scan", "Run a first scan first."); return; }
 
-            var cts = new CancellationTokenSource();
             var prev = _hits;
+            _scanning = true;
             Run(null, first ? "Scanning memory" : "Filtering results", async () =>
             {
-                using (Status.Begin(first ? "Scanning 0x" + start.ToString("X8") : "Next scan", cts))
+                try
                 {
-                    List<uint> hits;
-                    if (first)
+                    using (var cts = new CancellationTokenSource())
+                    using (Status.Begin(first ? "Scanning 0x" + start.ToString("X8") : "Next scan", cts))
                     {
-                        hits = new List<uint>();
-                        const uint chunk = 0x10000;
-                        var progress = Status.NewProgress();
-                        var state = new TransferProgress { Total = len, File = "memory" };
-                        for (uint off = 0; off < len && hits.Count < 100000; off += chunk)
+                        List<(uint Address, byte[] Value)> hits;
+                        if (first)
                         {
-                            cts.Token.ThrowIfCancellationRequested();
-                            uint n = Math.Min(chunk + (uint)pattern.Length - 1, len - off);
-                            uint a = start + off;
-                            var holes = new List<KeyValuePair<uint, uint>>();   // parts of this block nothing is mapped at
-                            byte[] d = await MemoryTargets.RunAsync(c => c.GetMemoryWithGaps(a, n, holes), cts.Token);
-                            for (int i = 0; i + pattern.Length <= d.Length && i < chunk; i++)
+                            hits = new List<(uint, byte[])>();
+                            const uint chunk = 0x10000;
+                            var progress = Status.NewProgress();
+                            var state = new TransferProgress { Total = len, File = "memory" };
+                            for (ulong off = 0; off < len && hits.Count < 100000; off += chunk)
                             {
-                                int j = 0;
-                                while (j < pattern.Length && d[i + j] == pattern[j]) j++;
-                                if (j != pattern.Length) continue;
-                                uint at = a + (uint)i;
-                                if (holes.Count == 0 || !holes.Any(h => at < h.Key + h.Value && at + (uint)pattern.Length > h.Key)) hits.Add(at);
-                            }
-                            state.Done = off + n;
-                            progress.Report(state);
-                        }
-                    }
-                    else
-                    {
-                        // Re-read the previous hits in 64 KB blocks instead of one round trip per address.
-                        var sorted = prev.OrderBy(a => a).ToList();
-                        hits = await MemoryTargets.RunAsync(c =>
-                        {
-                            var keep = new List<uint>();
-                            int idx = 0;
-                            while (idx < sorted.Count && !cts.IsCancellationRequested)
-                            {
-                                uint blockStart = sorted[idx];
-                                int j = idx;
-                                while (j < sorted.Count && sorted[j] - blockStart < 0x10000) j++;
-                                uint len = sorted[j - 1] - blockStart + (uint)pattern.Length;
-                                var holes = new List<KeyValuePair<uint, uint>>();
-                                byte[] d = c.GetMemoryWithGaps(blockStart, len, holes);
-                                for (int k = idx; k < j; k++)
+                                cts.Token.ThrowIfCancellationRequested();
+                                uint n = (uint)Math.Min(chunk + (ulong)pattern.Length - 1, len - off);
+                                uint a = start + (uint)off;
+                                var holes = new List<KeyValuePair<uint, uint>>();   // parts of this block nothing is mapped at
+                                byte[] d = await MemoryTargets.RunAsync(c => c.GetMemoryWithGaps(a, n, holes), cts.Token);
+                                for (int i = 0; i + pattern.Length <= d.Length && i < chunk && hits.Count < 100000; i++)
                                 {
-                                    int o = (int)(sorted[k] - blockStart), m = 0;
-                                    while (m < pattern.Length && d[o + m] == pattern[m]) m++;
-                                    uint at = sorted[k];
-                                    if (m == pattern.Length && !holes.Any(h => at < h.Key + h.Value && at + (uint)pattern.Length > h.Key)) keep.Add(at);
+                                    int j = 0;
+                                    while (j < pattern.Length && d[i + j] == pattern[j]) j++;
+                                    if (j != pattern.Length) continue;
+                                    uint at = a + (uint)i;
+                                    if (!ScanHasGap(holes, at, pattern.Length)) hits.Add((at, pattern));
                                 }
-                                idx = j;
+                                state.Done = (long)off + n;
+                                progress.Report(state);
                             }
-                            return keep;
-                        }, cts.Token);
+                        }
+                        else
+                        {
+                            // Re-read the previous hits in 64 KB blocks instead of one round trip per address.
+                            var sorted = prev.OrderBy(a => a.Address).ToList();
+                            int width = pattern?.Length ?? sorted[0].Value.Length;
+                            hits = await MemoryTargets.RunAsync(c =>
+                            {
+                                var keep = new List<(uint, byte[])>();
+                                int idx = 0;
+                                while (idx < sorted.Count)
+                                {
+                                    cts.Token.ThrowIfCancellationRequested();
+                                    uint blockStart = sorted[idx].Address;
+                                    int j = idx;
+                                    while (j < sorted.Count && sorted[j].Address - blockStart < 0x10000) j++;
+                                    uint n = (uint)Math.Min((ulong)sorted[j - 1].Address - blockStart + (uint)width, 0x100000000ul - blockStart);
+                                    var holes = new List<KeyValuePair<uint, uint>>();
+                                    byte[] d = c.GetMemoryWithGaps(blockStart, n, holes);
+                                    for (int k = idx; k < j; k++)
+                                    {
+                                        uint at = sorted[k].Address;
+                                        int o = (int)(at - blockStart);
+                                        if (o + (long)width > d.Length || ScanHasGap(holes, at, width)) continue;
+                                        byte[] baseline = pattern ?? sorted[k].Value;
+                                        int m = 0;
+                                        while (m < width && d[o + m] == baseline[m]) m++;
+                                        bool equal = m == width;
+                                        if (filter == 1 ? equal : !equal) continue;
+                                        if (equal) keep.Add((at, baseline));
+                                        else
+                                        {
+                                            byte[] value = new byte[width];
+                                            Buffer.BlockCopy(d, o, value, 0, width);
+                                            keep.Add((at, value));
+                                        }
+                                    }
+                                    idx = j;
+                                }
+                                return keep;
+                            }, cts.Token);
+                        }
+                        if (IsDisposed || target != (MemoryTargets.UseXenia ? "Xenia" : ConsoleService.Ip)) return;
+                        _hits = hits;
+                        _scanType = t;
+                        _scanTarget = target;
+                        _scanResults.BeginUpdate();
+                        _scanResults.Items.Clear();
+                        foreach (var h in hits.Take(1000))
+                        {
+                            var li = new ListViewItem("0x" + h.Address.ToString("X8"));
+                            li.SubItems.Add(PokeValue.Decode(t, h.Value));
+                            _scanResults.Items.Add(li);
+                        }
+                        _scanResults.EndUpdate();
+                        Log.Info(hits.Count + " match(es)" + (hits.Count > 1000 ? " (showing the first 1000)" : "") + ".");
                     }
-                    _hits = hits;
-                    _scanResults.BeginUpdate();
-                    _scanResults.Items.Clear();
-                    foreach (var h in hits.Take(1000))
-                    {
-                        var li = new ListViewItem("0x" + h.ToString("X8"));
-                        li.SubItems.Add(_scanValue.Text);
-                        _scanResults.Items.Add(li);
-                    }
-                    _scanResults.EndUpdate();
-                    Log.Info(hits.Count + " match(es)" + (hits.Count > 1000 ? " (showing the first 1000)" : "") + ".");
                 }
+                finally { _scanning = false; }
             });
         }
+
+        private static bool ScanHasGap(List<KeyValuePair<uint, uint>> holes, uint start, int length) =>
+            holes.Any(h => start < (ulong)h.Key + h.Value && (ulong)start + (uint)length > h.Key);
 
         private void LoadRegions()
         {

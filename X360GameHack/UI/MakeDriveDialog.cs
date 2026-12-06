@@ -200,7 +200,7 @@ namespace X360GameHack.UI
                 notes.Add("Laid out as XBpartitioner lays a drive out, with its partition table at sector 0 describing exactly this, so BIOSes that read the table and those that do not see the same drive. " +
                           "Cluster sizes as XBpartitioner chooses them.");
                 notes.Add("Every partition starts empty: before the drive goes into the Xbox, put a dashboard on C:, or it does not start. " +
-                          "A drive for an Xbox that is not modded must also be locked to that console - X360GameHack does not lock drives.");
+                          "A drive for an Xbox that is not modded must also be locked to that console (see Drive tools > OGX HDD lock / key... to compute the ATA password from your HDD key).");
             }
             notes.Add(_physical ? "Every block written is journaled first: Drive tools > Undo changes can put the drive back as it was (until it is used in a console)."
                                 : "BETA: drives made here read back correctly, but none has been used in a console or emulator yet.");

@@ -107,9 +107,9 @@ namespace X360GameHack.UI
 
             Controls.Add(_list);
             Controls.Add(_empty);
-            Controls.Add(new Panel { Dock = DockStyle.Top, Height = Theme.S(8) });
+            Controls.Add(new Panel { Dock = DockStyle.Top, Height = Theme.S(8), BackColor = Theme.Surface });
             Controls.Add(actions);
-            Controls.Add(new Panel { Dock = DockStyle.Top, Height = Theme.S(8) });
+            Controls.Add(new Panel { Dock = DockStyle.Top, Height = Theme.S(8), BackColor = Theme.Surface });
             Controls.Add(top);
             Controls.Add(_summary);
 

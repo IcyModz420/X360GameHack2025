@@ -18,6 +18,7 @@ namespace X360GameHack.UI
         private readonly ListView _list = ListStyle.Create(("File", 330), ("Size", 100), ("Blocks", 70));
         private readonly TextBlock _state = new TextBlock("", Theme.Small, Theme.TextDim);
         private string _path;
+        private int _loadVersion;
 
         public PackageContentsCard() : base("Contents",
             "Files stored inside the package. Replace keeps the hash tree valid (rehash); the console signature is not renewed - fine on RGH / JTAG / exploited consoles.", Glyph.FolderOpen)
@@ -30,7 +31,11 @@ namespace X360GameHack.UI
             var row = new WrapPanel();
             row.Add(new XButton("Extract...", Glyph.Download, BtnKind.Secondary, (s, e) => Extract()));
             row.Add(new XButton("Extract all...", Glyph.Library, BtnKind.Secondary, (s, e) => ExtractAll()));
+            row.Add(new XButton("Edit in hex...", Glyph.Edit, BtnKind.Secondary, (s, e) => EditHex()));
             row.Add(new XButton("View GPD", Glyph.List, BtnKind.Secondary, (s, e) => ViewGpd()));
+            var xexInfo = row.Add(new XButton("XEX header details", Glyph.Info, BtnKind.Secondary, (s, e) => XexInfo()));
+            xexInfo.Enabled = false;
+            _list.SelectedIndexChanged += (s, e) => xexInfo.Enabled = IsXex(Selected());
             row.Add(new XButton("Replace...", Glyph.Upload, BtnKind.Primary, (s, e) => Replace()));
             row.Add(new XButton("Add file...", Glyph.Add, BtnKind.Secondary, (s, e) => AddNew()));
             row.Add(new XButton("Delete", Glyph.Remove, BtnKind.Secondary, (s, e) => Delete()));
@@ -40,13 +45,14 @@ namespace X360GameHack.UI
 
         public async void Load(string path)
         {
+            int load = ++_loadVersion;
             _path = path;
             _list.Items.Clear();
             _state.Text = "Reading package...";
             try
             {
                 var entries = await Task.Run(() => { using (var v = StfsVolume.Open(path)) return v.Entries.ToList(); });
-                if (path != _path) return;
+                if (IsDisposed || load != _loadVersion) return;
                 _list.BeginUpdate();
                 foreach (var e in entries.Where(x => !x.IsDirectory).OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase))
                 {
@@ -58,10 +64,36 @@ namespace X360GameHack.UI
                 _list.EndUpdate();
                 _state.Text = _list.Items.Count + " file(s).";
             }
-            catch (Exception ex) { _state.Text = "Contents unavailable: " + ex.Message; }
+            catch (Exception ex)
+            {
+                if (!IsDisposed && load == _loadVersion) _state.Text = "Contents unavailable: " + ex.Message;
+            }
         }
 
         private StfsEntry Selected() => _list.SelectedItems.Count > 0 ? (StfsEntry)_list.SelectedItems[0].Tag : null;
+
+        private static bool IsXex(StfsEntry entry) => entry != null &&
+            (entry.Name.EndsWith(".xex", StringComparison.OrdinalIgnoreCase) || entry.Name.EndsWith(".xexp", StringComparison.OrdinalIgnoreCase));
+
+        private async void XexInfo()
+        {
+            var entry = Selected();
+            if (!IsXex(entry)) return;
+            string package = _path;
+            try
+            {
+                var details = await Task.Run(() =>
+                {
+                    using (var volume = StfsVolume.Open(package))
+                    {
+                        var file = volume.Entries.First(e => e.Path == entry.Path);
+                        return XexFile.ReadHeader(volume.ReadFileHead(file, 4 << 20), entry.Path).HeaderDetails();
+                    }
+                });
+                if (!IsDisposed) Dlg.Info(entry.Name + " — XEX header details", details);
+            }
+            catch (Exception ex) { Dlg.Error("XEX header details", ex.Message); }
+        }
 
         private async void Extract()
         {
@@ -133,6 +165,43 @@ namespace X360GameHack.UI
                 MainForm.Instance.GetPage<Pages.GpdPage>().Show(Path.GetFileName(pkg) + " / " + e.Path, data);
             }
             catch (Exception ex) { Dlg.Error("View GPD", ex.Message); }
+        }
+
+        private async void EditHex()
+        {
+            var entry = Selected();
+            if (entry == null) { Dlg.Info("Edit in hex", "Select a file in the package."); return; }
+            string package = _path;
+            var operation = WorkingFile.BeginOperation("Editing " + entry.Name);
+            if (operation == null) return;
+            using (operation)
+            {
+                try
+                {
+                    byte[] original;
+                    using (Status.Begin("Reading " + entry.Name))
+                        original = await Task.Run(() =>
+                        {
+                            using (var volume = StfsVolume.Open(package))
+                                return volume.ReadFile(volume.Entries.First(e => e.Path == entry.Path));
+                        });
+                    if (IsDisposed || WorkingFile.Path != package) return;
+                    byte[] edited = Pages.XexHackerPage.EditPackageEntry(FindForm(), entry.Name, original);
+                    if (edited == null || original.SequenceEqual(edited)) return;
+                    using (Status.Begin("Saving " + entry.Name))
+                    {
+                        await Task.Run(() =>
+                        {
+                            string backup = package + ".bak";
+                            if (!File.Exists(backup)) File.Copy(package, backup);
+                            StfsEditor.ReplaceFileIfUnchanged(package, entry.Path, original, edited);
+                        });
+                    }
+                    Log.Success("Updated " + entry.Path + " and verified the package hashes.");
+                    if (WorkingFile.Path == package) WorkingFile.Refresh();
+                }
+                catch (Exception ex) { Dlg.Error("Edit in hex", ex.Message); }
+            }
         }
 
         private async void Replace()

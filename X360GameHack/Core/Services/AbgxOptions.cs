@@ -205,8 +205,11 @@ namespace X360GameHack.Core.Services
         public string CommandLineForDrive(char driveLetter)
         {
             if (!char.IsLetter(driveLetter) || driveLetter > 'z') throw new ArgumentException("A drive letter is A-Z.");
-            var a = Arguments();
-            if (!a.Contains("--nowrite")) a.Add("--nowrite");
+            var readOnly = Clone();
+            readOnly.NoWrite = true;
+            readOnly.Fix = AutoFix.Never;
+            readOnly.Rebuilding = Rebuild.Never;
+            var a = readOnly.Arguments();
             a.Add("--dvd"); a.Add(char.ToUpperInvariant(driveLetter).ToString());
             return Join(a);
         }

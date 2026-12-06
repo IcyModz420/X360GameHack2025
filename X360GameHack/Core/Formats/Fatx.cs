@@ -185,12 +185,22 @@ namespace X360GameHack.Core.Formats
         /// <summary>Opens an image file; with <paramref name="writable"/> the volumes can be changed (image files only).</summary>
         public static List<FatxVolume> OpenImage(string path, bool writable)
         {
-            var fs = writable
+            bool qcow = Qcow2ImageStream.IsImage(path);
+            if (qcow && writable) throw new NotSupportedException("QCOW2 images open read-only.");
+            Stream stream = qcow ? (Stream)new Qcow2ImageStream(path) : writable
                 ? new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1 << 16)
                 : new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
-            var vols = OpenStream(fs, Path.GetFileName(path), true);
-            if (vols.Count == 0) fs.Dispose();
-            return vols;
+            try
+            {
+                var vols = OpenStream(stream, Path.GetFileName(path), true);
+                if (vols.Count == 0) stream.Dispose();
+                return vols;
+            }
+            catch
+            {
+                stream.Dispose();
+                throw;
+            }
         }
 
         /// <summary>Opens every FATX volume found in a read-only stream (image file or raw disk).</summary>
@@ -281,6 +291,28 @@ namespace X360GameHack.Core.Formats
                 ReadFull(_s, buf, 0, count);
             }
             return buf;
+        }
+
+        /// <summary>Public account metadata in the configuration area of a full original Xbox disk.</summary>
+        internal IReadOnlyList<(int Slot, string Gamertag, ulong ProfileId)> ReadOriginalProfiles()
+        {
+            if (BigEndian || Offset == 0) throw new InvalidOperationException("Open a full original Xbox drive or disk image.");
+            // Original Xbox disks keep eight user slots in the configuration area. A partition dump
+            // starts at its FATX header and has no copy of this area.
+            const int firstSlot = 12, sectorSize = 512, nameStart = 0xC, nameSize = 16;
+            var profiles = new List<(int, string, ulong)>();
+            for (int slot = 0; slot < 8; slot++)
+            {
+                var header = Read((firstSlot + slot) * sectorSize, 0x20);
+                ulong id = BitConverter.ToUInt64(header, 0);
+                if (id == 0 || id == ulong.MaxValue || BE.LE32(header, 8) != 0 || (BE.LE32(header, 0x1C) & 0xF0000000) != 0) continue;
+                int end = Array.IndexOf(header, (byte)0, nameStart, nameSize);
+                if (end <= nameStart) continue;
+                if (header.Skip(nameStart).Take(end - nameStart).Any(c => c < 0x20 || c > 0x7E)) continue;
+                string tag = Encoding.ASCII.GetString(header, nameStart, end - nameStart).Trim();
+                if (tag.Length > 0) profiles.Add((slot + 1, tag, id));
+            }
+            return profiles;
         }
 
         /// <summary>

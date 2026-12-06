@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using X360GameHack.Core.Formats;
 using X360GameHack.Core.Net;
 using X360GameHack.Core.Services;
 using X360GameHack.UI.Pages;
@@ -31,7 +32,10 @@ namespace X360GameHack.UI
         private readonly ListView _list = ListStyle.Create(("Profile or drive", 170), ("Profile ID", 150), ("Device ID", 320), ("Console ID", 110), ("Found on", 230));
         private readonly TextBlock _summary = new TextBlock("", Theme.Small, Theme.TextDim);
         private readonly XButton _find, _folder, _use;
+        private readonly Dictionary<string, List<IdChoice>> _browsedFolders = new Dictionary<string, List<IdChoice>>(StringComparer.OrdinalIgnoreCase);
         private List<IdChoice> _rows = new List<IdChoice>();
+        private List<IdChoice> _discovered = new List<IdChoice>();
+        private string _discoveryNote = "";
         private int _shownVersion = -1;
 
         public IdPickerCard(RetailSignCard target) : base("Pick the IDs",
@@ -43,9 +47,11 @@ namespace X360GameHack.UI
             _find = row.Add(new XButton("Find my profiles", Glyph.Search, BtnKind.Primary, (s, e) => Look(true)));
             Tip.Set(_find, "Looks again everywhere: Xenia, your Saves folder, the drive open in Drive Explorer and the connected console. Only reads.");
             _folder = row.Add(new XButton("A USB stick or folder...", Glyph.FolderOpen, BtnKind.Secondary, (s, e) => LookInFolder()));
-            Tip.Set(_folder, "A folder on this PC that holds a console's Content folder - a copy of a drive, or a USB stick with one.");
+            Tip.Set(_folder, UiLanguage.Text("Browse a USB stick or a backup with a Content or Xbox360 folder."));
             _use = row.Add(new XButton("Use these IDs", Glyph.Check, BtnKind.Secondary, (s, e) => UseSelected()));
             Tip.Set(_use, "Puts the selected profile's IDs (or the selected drive's device ID) into Rehash & resign. Nothing is written until you press Rehash & resign.");
+            row.Add(new XButton("Save selected IDs", Glyph.Save, BtnKind.Secondary, (s, e) => SaveSelectedIds(false)));
+            row.Add(new XButton("Delete saved IDs", Glyph.Remove, BtnKind.Secondary, (s, e) => SaveSelectedIds(true)));
             Add(row);
 
             _list.MultiSelect = false;
@@ -168,12 +174,17 @@ namespace X360GameHack.UI
 
         private void Show(List<IdChoice> rows, string note)
         {
-            _rows = rows ?? new List<IdChoice>();
+            _discovered = rows ?? new List<IdChoice>();
+            _discoveryNote = note;
+            _rows = IdFinder.Merge(AppSettings.Current.SavedResignIds.Concat(_discovered)
+                .Concat(_browsedFolders.Values.SelectMany(found => found)).Select(row => row.Clone()));
+            var savedKeys = new HashSet<string>(AppSettings.Current.SavedResignIds.Select(x => x.Key), StringComparer.OrdinalIgnoreCase);
             _list.BeginUpdate();
             _list.Items.Clear();
             foreach (var r in _rows)
             {
-                var it = new ListViewItem(new[] { r.Label, r.ProfileId, Spaced(r.DeviceId), r.ConsoleId, r.Where }) { Tag = r };
+                var it = new ListViewItem(new[] { r.Label, r.ProfileId, Spaced(r.DeviceId), r.ConsoleId,
+                    savedKeys.Contains(r.Key) ? "Saved" : r.Where }) { Tag = r };
                 if (r.IsDrive) it.ForeColor = Theme.TextDim;
                 _list.Items.Add(it);
             }
@@ -181,6 +192,32 @@ namespace X360GameHack.UI
             int profiles = _rows.Count(r => !r.IsDrive), drives = _rows.Count - profiles;
             _summary.Text = (profiles == 0 && drives == 0 ? "No profiles found. " : profiles + " profile(s)" + (drives > 0 ? " and " + drives + " drive(s)" : "") + " - double-click one to use its IDs. ") + note;
             PerformLayout();
+        }
+
+        private void SaveSelectedIds(bool delete)
+        {
+            if (_list.SelectedItems.Count != 1 || !(_list.SelectedItems[0].Tag is IdChoice choice))
+            {
+                Dlg.Info("Pick the IDs", "Select a row first.");
+                return;
+            }
+            var entries = AppSettings.Current.SavedResignIds;
+            int at = entries.FindIndex(x => string.Equals(x.Key, choice.Key, StringComparison.OrdinalIgnoreCase));
+            if (delete)
+            {
+                if (at < 0) { Dlg.Info("Delete saved IDs", "This row came from the current scan."); return; }
+                entries.RemoveAt(at);
+            }
+            else
+            {
+                if (at >= 0) return;
+                var copy = choice.Clone();
+                copy.FoundOn.Clear();
+                entries.Add(copy);
+            }
+            AppSettings.Save();
+            _cacheVersion++;
+            Show(_discovered, _discoveryNote);
         }
 
         /// <summary>A device ID in groups of eight, so two can be told apart at a glance.</summary>
@@ -216,35 +253,43 @@ namespace X360GameHack.UI
                      " Press Rehash & resign to write " + (parts.Count == 1 ? "it" : "them") + " into the file.");
         }
 
-        /// <summary>A folder on this PC: its Content folder's profiles and drive. An Xbox-formatted USB stick (Xbox360\Data0000...) is read through the console.</summary>
+        /// <summary>Finds Xbox 360 profiles on a USB stick or in a local copy of one.</summary>
         private async void LookInFolder()
         {
-            string dir = PageBase.PickFolder("Choose a folder that holds a Content folder (a copy of a console drive, or a USB stick with one)");
+            string dir = PageBase.PickFolder(UiLanguage.Text("Choose a USB stick or backup with Xbox 360 content"));
             if (dir == null) return;
             var store = new LocalContentStore(dir);
             _folder.Enabled = false;
             try
             {
                 var roots = await store.ContentRootsAsync(CancellationToken.None);
-                if (roots.Count == 0)
-                {
-                    bool xboxStick = File.Exists(Path.Combine(dir, "Xbox360", "Data0000")) || File.Exists(Path.Combine(dir, "Data0000"));
-                    Dlg.Info("Pick the IDs", xboxStick
-                        ? "That is a USB stick formatted by an Xbox 360. Its files are packed in the Data0000... files, which this PC does not read. " +
-                          "Plug the stick into the console, connect the console and press Find my profiles - the console's USB sticks are read too."
-                        : "There is no Content folder in " + dir + ". Choose the folder that has the Content folder in it (or the Content folder itself).");
-                    return;
-                }
                 string name = Path.GetFileName(dir.TrimEnd('\\'));
                 if (name.Length == 0) name = dir;
-                Task<List<IdChoice>> read = IdFinder.FromStoreAsync(store, name, true, CancellationToken.None);
+                Task<List<IdChoice>> read;
+                if (roots.Count > 0)
+                    read = IdFinder.FromStoreAsync(store, name, true, CancellationToken.None);
+                else
+                {
+                    string data = File.Exists(Path.Combine(dir, "Xbox360", "Data0000")) ? Path.Combine(dir, "Xbox360") : dir;
+                    if (!File.Exists(Path.Combine(data, "Data0000")))
+                    {
+                        Dlg.Info("Pick the IDs", UiLanguage.Text("Choose a Content folder, an Xbox360 folder, or the folder that contains either one."));
+                        return;
+                    }
+                    read = Task.Run(async () =>
+                    {
+                        using (var volume = FatxVolume.OpenXbox360Usb(data))
+                            return await IdFinder.FromStoreAsync(new FatxContentStore(volume), name, true, CancellationToken.None);
+                    });
+                }
                 Searching = read;
                 var found = await read;
-                var merged = IdFinder.Merge(_rows.Select(r => r.Clone()).Concat(found));
-                Show(merged, found.Count == 0 ? "No profiles in " + dir + "." : "Added what is in " + dir + ".");
+                if (IsDisposed) return;
+                _browsedFolders[dir] = found;
+                Show(_discovered, found.Count == 0 ? "No profiles in " + dir + "." : "Added what is in " + dir + ".");
             }
             catch (Exception ex) { Dlg.Error("Pick the IDs", ex.Message); }
-            finally { _folder.Enabled = true; }
+            finally { if (!_folder.IsDisposed) _folder.Enabled = true; }
         }
 
         /// <summary>Forgets the last search (tests; a drive opened or closed elsewhere is picked up by Find my profiles).</summary>

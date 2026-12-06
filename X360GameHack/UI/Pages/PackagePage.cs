@@ -370,6 +370,8 @@ namespace X360GameHack.UI.Pages
                 Btn("Run", Glyph.Play, () => PkgTool(_custom.Text.Trim(), "Running custom X360PkgTool command"), BtnKind.Primary),
                 Btn("Save as default", Glyph.Save, () => { AppSettings.Current.PkgCustomCommand = _custom.Text.Trim(); AppSettings.Save(); Log.Success("Saved."); }));
 
+            AddPageSection("Dashboard theme", Glyph.Image, new DashboardThemePage());
+
             NeedsFile = new Control[] { top, contents, edit, SignTab, adv };
             ShowState();
         }
@@ -397,10 +399,14 @@ namespace X360GameHack.UI.Pages
         public override string PageGlyph => Glyph.Save;
         protected override WorkingFileKind Kind => WorkingFileKind.Save;
 
-        private readonly VStack _saveTab, _browseTab;
+        private readonly VStack _saveTab, _browseTab, _ogTab;
         private readonly SaveBrowser _browser = new SaveBrowser("Pick where to look",
             "Choose your console (connected in Neighborhood) or a folder on this PC above. For an Xbox hard drive connected to this PC use Drive Explorer > Saves.")
         { Height = Theme.S(560) };
+        private readonly OgSavesView _ogView = new OgSavesView();
+        private readonly System.Collections.Generic.List<FatxVolume> _ogVols = new System.Collections.Generic.List<FatxVolume>();
+        private bool _ogWritable;
+        private readonly TextBlock _ogSource = new TextBlock("", Theme.Small, Theme.TextDim);
         private readonly TextBlock _source = new TextBlock("", Theme.Small, Theme.TextDim);
         private readonly GameSaveCard _game = new GameSaveCard();
 
@@ -476,9 +482,31 @@ namespace X360GameHack.UI.Pages
                 Btn("Make save devkit", Glyph.Play, () => ConvertWithPkgTool("-m 0", "Converting save to devkit"), BtnKind.Secondary, "-m 0"),
                 Btn("Remove console traces", Glyph.Shield, () => ConvertWithPkgTool("-z", "Removing traces"), tip: "-z"));
 
-            // ---------------------------------------------------------------- Create a save / GPD viewer (whole pages shown as tabs)
+            // ---------------------------------------------------------------- Create a save
             AddPageSection("Create a save", Glyph.Add, new PackageCreatorPage());
-            AddPageSection("GPD viewer", Glyph.List, new GpdPage());
+
+            // ---------------------------------------------------------------- Original Xbox saves
+            _ogTab = AddSection("Original Xbox", Glyph.Game);
+            var ogPick = AddCard("Original Xbox saves", "Open an Original Xbox FATX disk image (.img/.bin/.raw) or xemu hard disk (QCOW2 read-only) to extract or install UDATA saves.", Glyph.Game, _ogTab);
+            Buttons(ogPick,
+                Btn("Open drive image...", Glyph.FolderOpen, () => OpenOgImage(null), BtnKind.Primary),
+                Btn("Open xemu hard disk", Glyph.Game, () =>
+                {
+                    var files = XemuPlay.SystemFiles(AppSettings.Current, Tools.Xemu);
+                    if (string.IsNullOrEmpty(files.XemuHardDisk) || !System.IO.File.Exists(files.XemuHardDisk))
+                    {
+                        Dlg.Info("xemu hard disk", "Configure xemu's hard disk image in the xemu tab first, or choose a drive image.");
+                        return;
+                    }
+                    OpenOgImage(files.XemuHardDisk);
+                }),
+                Btn("Drive Explorer > Saves", Glyph.Hdd, () =>
+                {
+                    MainForm.Instance.Navigate(typeof(DriveExplorerPage));
+                    MainForm.Instance.GetPage<DriveExplorerPage>().ShowSaves();
+                }));
+            ogPick.Add(_ogSource);
+            _ogTab.Add(_ogView);
 
             NeedsFile = new Control[] { top, contents, gameTab, SignTab, convert };
             if (!WorkingFile.Has(WorkingFileKind.Save)) ShowSection(_browseTab);
@@ -548,6 +576,43 @@ namespace X360GameHack.UI.Pages
             _browser.SetStore(store);
             _source.Text = "Showing: " + dir;
             _browser.Scan();
+        }
+
+        private void OpenOgImage(string path)
+        {
+            if (path == null)
+                path = PickFile("Open an Original Xbox drive or xemu disk image", "Disk images|*.img;*.bin;*.raw;*.dd;*.qcow2|All files|*.*");
+            if (path == null) return;
+            CloseOgVols();
+            bool qcow = Qcow2ImageStream.IsImage(path);
+            Run(null, "Opening Original Xbox image", async () =>
+            {
+                var vols = await Task.Run(() => FatxVolume.OpenImage(path, !qcow));
+                if (IsDisposed) { foreach (var v in vols) v.Dispose(); return; }
+                _ogVols.AddRange(vols);
+                _ogWritable = !qcow;
+                _ogSource.Text = System.IO.Path.GetFileName(path) + (qcow ? " (QCOW2 read-only)" : " (writable)");
+                _ogView.SetDrive(_ogVols, () =>
+                {
+                    if (_ogWritable) return true;
+                    Dlg.Info("Read-only image", "QCOW2 images open read-only. Open a raw FATX image (.img / .bin) or use Drive Explorer on a physical drive to write saves.");
+                    return false;
+                }, title => PickFolder(title));
+                _ogView.Scan();
+            });
+        }
+
+        private void CloseOgVols()
+        {
+            foreach (var v in _ogVols) try { v.Dispose(); } catch { }
+            _ogVols.Clear();
+            _ogView.SetDrive(null, null, null);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) CloseOgVols();
+            base.Dispose(disposing);
         }
     }
 }

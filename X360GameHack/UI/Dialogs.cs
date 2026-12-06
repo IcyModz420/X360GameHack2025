@@ -1,7 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
+using X360GameHack.Core.Services;
 
 namespace X360GameHack.UI
 {
@@ -14,10 +15,16 @@ namespace X360GameHack.UI
         public static void Warn(string title, string text) => Show(title, text, Glyph.Warning, Theme.Warning, false);
         public static void Error(string title, string text) => Show(title, text, Glyph.Error, Theme.Danger, false);
         public static bool Confirm(string title, string text, string yes = "Yes", bool danger = false)
-            => Show(title, text, danger ? Glyph.Warning : Glyph.Help, danger ? Theme.Warning : Theme.Info, true, yes, danger);
+            => Show(title, text, danger ? Glyph.Warning : Glyph.Help, danger ? Theme.Warning : Theme.Info, true, yes, danger) == DialogResult.OK;
 
-        private static bool Show(string title, string text, string glyph, Color glyphColor, bool ask, string yes = "OK", bool danger = false)
+        internal static DialogResult SaveChanges(string fileName)
+            => Show(UiLanguage.Text("Unsaved changes"), UiLanguage.Format("Save your changes to {0} before opening another fastfile?", fileName),
+                Glyph.Warning, Theme.Warning, true, "Save", discard: "Discard changes");
+
+        private static DialogResult Show(string title, string text, string glyph, Color glyphColor, bool ask, string yes = "OK", bool danger = false, string discard = null)
         {
+            title = UiLanguage.Text(title);
+            text = UiLanguage.Text(text);
             using (var f = new DialogForm(title))
             {
                 var body = new VStack { Padding = new Padding(Theme.S(22), Theme.S(18), Theme.S(22), Theme.S(18)), Spacing = Theme.S(14) };
@@ -39,19 +46,22 @@ namespace X360GameHack.UI
                 body.Add(msg);
                 var buttons = new HStack { Height = Theme.S(34), RightAlign = true };
                 if (ask) buttons.Add(new XButton("Cancel", null, BtnKind.Secondary) { DialogResult = DialogResult.Cancel, Width = Theme.S(96) });
+                if (discard != null) buttons.Add(new XButton(discard, null, BtnKind.Secondary) { DialogResult = DialogResult.No });
                 var ok = new XButton(yes, null, danger ? BtnKind.Danger : BtnKind.Primary) { DialogResult = DialogResult.OK, MinimumSize = new Size(Theme.S(96), 0) };
                 buttons.Add(ok);
                 body.Add(buttons);
                 f.Body(body, Theme.S(500));
                 f.AcceptButton = ok;
                 f.CancelButton = ask ? (IButtonControl)buttons.Controls[0] : ok;
-                return f.ShowDialog(Owner) == DialogResult.OK;
+                return f.ShowDialog(Owner);
             }
         }
 
         /// <summary>Lets the user pick one item; returns its index or -1 when cancelled.</summary>
         public static int Choose(string title, string prompt, System.Collections.Generic.IList<string> items, string okText = "OK")
         {
+            title = UiLanguage.Text(title);
+            prompt = UiLanguage.Text(prompt);
             using (var f = new DialogForm(title))
             {
                 var body = new VStack { Padding = new Padding(Theme.S(22), Theme.S(18), Theme.S(22), Theme.S(18)), Spacing = Theme.S(12) };
@@ -76,6 +86,8 @@ namespace X360GameHack.UI
         /// <summary>Returns null when cancelled.</summary>
         public static string Input(string title, string prompt, string initial = "", bool mono = false)
         {
+            title = UiLanguage.Text(title);
+            prompt = UiLanguage.Text(prompt);
             using (var f = new DialogForm(title))
             {
                 var body = new VStack { Padding = new Padding(Theme.S(22), Theme.S(18), Theme.S(22), Theme.S(18)), Spacing = Theme.S(12) };

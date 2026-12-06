@@ -1,5 +1,12 @@
 # Using X360GameHack from a script or an AI agent
 
+For translated UI labels, add the English source text and its eight translations to
+`X360GameHack/UI/Translations.tsv` in the column order shown in its header. The UI
+falls back to the English source text when a translation is missing. Keep stable
+English labels in `TestStatus.cs` so changing the display language preserves verification badges.
+Use `UiLanguage.Text` for display strings and `UiLanguage.Format` for messages with values.
+Keep the same numbered placeholders in every translation.
+
 X360GameHack can be driven without its window. There are two ways in, and both offer the same commands.
 
 ## 1. One command at a time
@@ -63,6 +70,16 @@ Example entry for an MCP client's configuration:
 | `iso-extract <iso> <folder>` | Extracts a disc image | writes the folder |
 | `iso-create <folder> <output>` | Builds an XISO from a folder | writes a new file |
 | `iso-swap <iso> <output> <path=file...>` | A new image with some files replaced (for testing mods) | writes a new file |
+| `ff-info <ff>` | Identifies a fastfile and reports the zone, asset and raw file counts and chunk hash status for supported Xbox 360 layouts | no |
+| `ff-list <ff>` | Lists the raw files and scripts found in a supported Xbox 360 fastfile, their size, space for edits, and asset references. Scripts marked `scriptChecksumFailed` can be exported and have no writable space | no |
+| `ff-extract <ff> <folder>` | Copies the raw files found in a supported Xbox 360 fastfile and preserves their paths | writes new files |
+| `ff-replace <ff> <output> <name=file...>` | Writes a new fastfile with raw files replaced within their original slots. Rebuilt chunk hashes and game signatures are separate checks | writes a new file |
+| `ff-scripts <folder> <output>` | Exports scripts from supported Xbox 360 fastfiles in the game folder and its subfolders. Identical copies share one output. Different versions get separate files, and `_scripts-index.txt` records their source paths | writes a new folder |
+| `pak-list <pack>` | Lists entries, offsets, sizes, and modes for an Xbox 360 Call of Duty PAK, IPAK, or standalone `.xmem` stream | no |
+| `pak-extract <pack> <folder> [mode] [window]` | Extracts entries into a new folder. Use `decoded` for raw texture bytes. Standalone XMem allows an explicit LZX window size in KiB. Ghosts and Modern Warfare 3 use the default `512`. Black Ops II IPAK chunks use `128`. `packed` is the default mode | writes new files |
+| `pak-replace <pack> <entry> <replacement> <output> [mode]` | Writes a new copy with a single asset replaced. Use the index from `pak-list`. The `decoded` mode accepts edited texture bytes of the same decoded size. It rebuilds a supported Black Ops II IPAK or fits a Modern Warfare 2, Modern Warfare 3, or Ghosts texture into its original slot. XMem compression uses the installed Xbox 360 SDK | writes a new file |
+| `nand-kernel <dump> <folder> [cpukey=key-file] [slot=number]` | Exports `xboxkrnl.exe` and `hypervisor.bin` from the base stage by default. With `slot=0` or `slot=1`, reconstructs the selected dashboard image and checks its stored SHA-1 before export. Reports the build and both file hashes. Uses the console's CPU key from a key file or from `cpukey.txt` beside the dump when present | writes a new folder |
+| `ff-compile <ff> <output> <script> <source>` | Compiles a GSC source file for Black Ops II, Ghosts or Modern Warfare 3 and writes a new fastfile. The result must fit the existing slot. Ghosts and MW3 scripts can be specified by number or path | writes a new file |
 | `patch-list <patchFile>` | The patches in a Xenia `.patch.toml` | no |
 | `patch-install <patchFile> [xenia] [on...]` | Installs a patch file into Xenia with the numbered patches switched on | writes into Xenia's patches folder |
 | `xenia-read <address> <length>` | Memory of the game running in Xenia, at console addresses | no |
@@ -75,6 +92,8 @@ Example entry for an MCP client's configuration:
 | `drive-delete <image> <partition> <path>` | Deletes a file or folder from the image | **changes the image in place** |
 | `console-find` | IP addresses of consoles running XBDM on the local network | no |
 | `console-info <ip>` | Name, kernel, running title, drives with free space, loaded modules | no |
+| `console-tu-check <ip> <update>` | Compares the running executable's Title ID, Media ID and version with the target in a local title update package | no |
+| `console-gsc-stage <ip> <update> <script> <remote>` | Checks the running title update, then stages a GSC or CSC file at a new path in an existing console-side loader folder | writes a new file to the console |
 | `console-list <ip> <folder>` | Files and folders in a folder on the console (`Hdd:\`, `Usb0:\Content` ...) | no |
 | `console-get <ip> <remote> <output>` | Downloads one file from the console | writes a new file |
 | `console-put <ip> <file> <remote>` | Uploads one file to the console, creating folders | writes to the console |
@@ -91,6 +110,12 @@ Example entry for an MCP client's configuration:
 Paid mods are sealed and licensed to one machine. No command opens, unlocks, dumps or converts one, and an agent must not try to get around that (no reading the program's memory, no copying another person's token or key card). `mod-build` is for building your own mods from your own payload.
 
 Addresses and title IDs are hexadecimal (`0x` optional).
+
+In Modern Warfare 3, Ghosts and Black Ops II script exports, `#keep_original_function "name";` carries a function forward from the FastFile being edited. The instruction listing below it is a comment. Keep the directive when editing other functions, or replace it with a GSC definition to edit that function.
+
+Modern Warfare 3 and Ghosts exports use `[[ #builtin pointer ]](args)` when the original calls a built-in function through a pointer.
+
+Xbox 360 Black Ops GSC and CSC records are exported as source. `ff-replace` recompresses edited source into the existing record, so the compressed bytes must fit its slot.
 
 ## Rules the tool keeps for you
 

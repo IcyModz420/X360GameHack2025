@@ -262,6 +262,7 @@ namespace X360GameHack.UI
         /// <summary>Title bar matching the theme (Windows 10 1809+ / Windows 11): dark or light, caption and text colors on Win11.</summary>
         public static void ApplyTitleBar(Form form)
         {
+            if (Security.AntiAdmin.IsWine()) return;
             try
             {
                 int dark = IsLight ? 0 : 1;
@@ -280,6 +281,7 @@ namespace X360GameHack.UI
         /// <summary>Theme-matching scrollbars for native controls (ListView, TreeView, TextBox...).</summary>
         public static void DarkScrollbars(Control c)
         {
+            if (Security.AntiAdmin.IsWine()) return;
             try
             {
                 if (c.IsHandleCreated) SetWindowTheme(c.Handle, NativeTheme, null);
@@ -297,6 +299,7 @@ namespace X360GameHack.UI
         /// </summary>
         public static void ThemeListHeader(ListView lv)
         {
+            if (Security.AntiAdmin.IsWine()) return;
             try
             {
                 // The items-view theme (what Explorer uses) gives themed scrollbars without drawing column lines in empty space.
@@ -313,6 +316,48 @@ namespace X360GameHack.UI
             const int EM_SETCUEBANNER = 0x1501;
             if (tb.IsHandleCreated) SendMessage(tb.Handle, EM_SETCUEBANNER, (IntPtr)1, cue);
             else tb.HandleCreated += (s, e) => SendMessage(tb.Handle, EM_SETCUEBANNER, (IntPtr)1, cue);
+        }
+
+        /// <summary>
+        /// Walks a control tree and fixes any default WinForms light/white backgrounds that were not themed
+        /// (e.g. dynamically added Panels, UserControls, TabPages, ListViews, RichTextBoxes).
+        /// </summary>
+        public static void EnsureThemeBackgrounds(Control root)
+        {
+            if (root == null || IsLight) return;
+            foreach (Control c in root.Controls)
+            {
+                if (c is Panel || c is UserControl || c is TabPage || c is GroupBox)
+                {
+                    if (IsDefaultLight(c.BackColor))
+                        c.BackColor = c.Parent is Card ? Surface : Window;
+                    if (IsDefaultDarkText(c.ForeColor))
+                        c.ForeColor = Text;
+                }
+                else if (c is ListView || c is TreeView || c is ListBox || c is RichTextBox)
+                {
+                    if (IsDefaultLight(c.BackColor)) c.BackColor = Surface;
+                    if (IsDefaultDarkText(c.ForeColor)) c.ForeColor = Text;
+                }
+                if (c.HasChildren) EnsureThemeBackgrounds(c);
+            }
+        }
+
+        private static bool IsDefaultLight(Color c)
+        {
+            int argb = c.ToArgb();
+            return argb == Color.White.ToArgb() ||
+                   argb == SystemColors.Control.ToArgb() ||
+                   argb == SystemColors.Window.ToArgb() ||
+                   argb == SystemColors.ControlLight.ToArgb();
+        }
+
+        private static bool IsDefaultDarkText(Color c)
+        {
+            int argb = c.ToArgb();
+            return argb == Color.Black.ToArgb() ||
+                   argb == SystemColors.ControlText.ToArgb() ||
+                   argb == SystemColors.WindowText.ToArgb();
         }
     }
 

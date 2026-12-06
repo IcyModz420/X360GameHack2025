@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text;
 
@@ -17,7 +17,9 @@ namespace X360GameHack.Core.Formats
         Unknown,
         Gpd,        // XDBF database: a game's achievements, a dashboard or an avatar award file
         Nand,       // Xbox 360 flash (NAND) dump: nanddump.bin, updflash.bin ...
-        DriveImage  // an Xbox / Xbox 360 hard drive image (whole drive or one partition) - Drive Explorer opens it
+        DriveImage, // an Xbox / Xbox 360 hard drive image (whole drive or one partition) - Drive Explorer opens it
+        FastFile,   // a Call of Duty fastfile (.ff: IWff / TAff) - CoD FastFiles opens it
+        CodPak
     }
 
     /// <summary>Identifies files by their content rather than by extension.</summary>
@@ -37,6 +39,8 @@ namespace X360GameHack.Core.Formats
                     return WorkingFileKind.Xex;
                 if (magic == "XBEH") return WorkingFileKind.Xbe;
                 if (magic == "XDBF") return WorkingFileKind.Gpd;
+                if (CodPak.Detect(path, head) != CodPakKind.Unknown) return WorkingFileKind.CodPak;
+                if (magic == "IWff" || magic == "TAff") return WorkingFileKind.FastFile;
                 if (magic == "CON " || magic == "LIVE" || magic == "PIRS")
                 {
                     try
@@ -105,6 +109,7 @@ namespace X360GameHack.Core.Formats
             if (head != null && head.Length >= 16 && Encoding.ASCII.GetString(head, 0, 16) == "****PARTINFO****") return true;
             if (head != null && head.Length >= 4)
             {
+                if (Qcow2ImageStream.HasMagic(head)) return true;
                 string m0 = Encoding.ASCII.GetString(head, 0, 4);
                 if (m0 == "FATX" || m0 == "XTAF") return true;
             }
@@ -142,6 +147,8 @@ namespace X360GameHack.Core.Formats
                 case WorkingFileKind.Gpd: return "Xbox 360 GPD Database";
                 case WorkingFileKind.Nand: return "Xbox 360 Flash (NAND) Dump";
                 case WorkingFileKind.DriveImage: return "Xbox / Xbox 360 Drive Image";
+                case WorkingFileKind.FastFile: return "Call of Duty Fastfile";
+                case WorkingFileKind.CodPak: return "Call of Duty asset pack";
                 case WorkingFileKind.Unknown: return "Unknown file type";
                 default: return "No file loaded";
             }

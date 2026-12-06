@@ -159,12 +159,31 @@ namespace X360GameHack.Core.Formats
         }
 
         /// <summary>Decompresses <paramref name="input"/> into exactly <paramref name="outputLength"/> bytes.</summary>
-        public static byte[] Decompress(byte[] input, int outputLength, int windowBits)
+        public static byte[] Decompress(byte[] input, int outputLength, int windowBits) => Decompress(input, outputLength, windowBits, true);
+
+        /// <param name="padOddRawBlocks">
+        /// True: a raw (uncompressed) block of odd length is followed by one pad byte (the classic LZX rule; XEX files, as
+        /// proven on 200 of them). False: no pad byte - measured 2026-11-27 on Ghosts Xbox 360 fastfiles (XMemCompress
+        /// "native" frames): after a 66,011-byte raw block in satfarm_start_tr.ff the next block header starts at once.
+        /// </param>
+        public static byte[] Decompress(byte[] input, int outputLength, int windowBits, bool padOddRawBlocks)
         {
             if (input == null) throw new ArgumentNullException(nameof(input));
             if (outputLength < 0) throw new ArgumentOutOfRangeException(nameof(outputLength));
-            return new LzxDecoder(input, windowBits).Run(outputLength);
+            return new LzxDecoder(input, windowBits) { _padOddRaw = padOddRawBlocks }.Run(outputLength);
         }
+
+        internal static byte[] DecompressWithReference(byte[] input, byte[] reference, int offset, int length)
+        {
+            var decoder = new LzxDecoder(input, 15);
+            if (length > decoder._windowSize)
+                throw new InvalidDataException("LZX: the reference data exceeds the window.");
+            // Backward distances from the start of the stream can point into this reference data.
+            Buffer.BlockCopy(reference, offset, decoder._window, decoder._windowSize - length, length);
+            return decoder.Run(length);
+        }
+
+        private bool _padOddRaw = true;
 
         private byte[] Run(int total)
         {
@@ -189,7 +208,7 @@ namespace X360GameHack.Core.Formats
                 {
                     if (blockRemaining == 0)
                     {
-                        if (blockType == Uncompressed && (blockLength & 1) != 0) _inPos++;       // odd-sized raw blocks are padded to a word
+                        if (blockType == Uncompressed && (blockLength & 1) != 0 && _padOddRaw) _inPos++;       // odd-sized raw blocks are padded to a word (not in XMemCompress frames)
                         blockType = (int)Read(3);
                         blockLength = blockRemaining = (int)(Read(16) << 8 | Read(8));
                         if (blockLength == 0) throw new InvalidDataException("LZX: a block of zero length.");

@@ -439,6 +439,13 @@ namespace X360GameHack.Core.Formats
         /// that exists in the image - nothing is added silently.
         /// </summary>
         public static void Rewrite(string sourceIso, string outputIso, bool mediaEnable, IDictionary<string, string> replacements, IProgress<TransferProgress> progress, CancellationToken ct)
+            => Rewrite(sourceIso, outputIso, mediaEnable, replacements, null, progress, ct);
+
+        public static void RemoveFiles(string sourceIso, string outputIso, IEnumerable<string> files, IProgress<TransferProgress> progress, CancellationToken ct)
+            => Rewrite(sourceIso, outputIso, false, null, files, progress, ct);
+
+        private static void Rewrite(string sourceIso, string outputIso, bool mediaEnable, IDictionary<string, string> replacements,
+            IEnumerable<string> removals, IProgress<TransferProgress> progress, CancellationToken ct)
         {
             if (string.Equals(System.IO.Path.GetFullPath(sourceIso), System.IO.Path.GetFullPath(outputIso), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Choose a different output file than the source image.");
@@ -455,6 +462,13 @@ namespace X360GameHack.Core.Formats
                     if (swap.ContainsKey(inside)) throw new ArgumentException("The same file is replaced twice: " + inside);
                     swap[inside] = local;
                 }
+            if (removals != null)
+                foreach (string path in removals)
+                {
+                    string inside = (path ?? "").Replace('/', '\\').Trim('\\');
+                    if (inside.Length == 0 || swap.ContainsKey(inside)) throw new ArgumentException("Invalid or duplicate file to remove: " + path);
+                    swap.Add(inside, null);
+                }
             using (var src = GameSources.OpenImage(sourceIso))
             {
                 if (src.RootSector == 0 || src.RootSize == 0) throw new InvalidDataException("The image contains no files.");
@@ -464,7 +478,8 @@ namespace X360GameHack.Core.Formats
                 var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 root.Sub = src.RootSector != 0 && src.RootSize != 0 ? b.GenerateFromImage(src.ReadRoot(), ref total, "", swap, used) : null;
                 foreach (string wanted in swap.Keys)
-                    if (!used.Contains(wanted)) throw new FileNotFoundException("The image has no file \"" + wanted + "\" to replace.");
+                    if (!used.Contains(wanted)) throw new FileNotFoundException("The image has no file \"" + wanted + "\" to " + (swap[wanted] == null ? "remove." : "replace."));
+                if (root.Sub == null) throw new InvalidOperationException("The new image would contain no files.");
                 b.Write(root, outputIso, src.FileTime, total, mediaEnable, src, progress, ct);
             }
         }
@@ -543,10 +558,10 @@ namespace X360GameHack.Core.Formats
                 {
                     if (swap.TryGetValue(inside, out string local))
                     {
-                        // this file's content comes from the PC instead of the old image
+                        used.Add(inside);
+                        if (local == null) continue;
                         node.SourcePath = local;
                         node.FileSize = (uint)new FileInfo(local).Length;
-                        used.Add(inside);
                     }
                     total += node.FileSize;
                 }

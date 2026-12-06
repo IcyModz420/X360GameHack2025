@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
@@ -24,6 +24,7 @@ namespace X360GameHack.Core.Services
             { "XBBC.exe", "4898C26CE9864B72244C63ECDCF4DAAF9DE1466C88BAB836E9D0E910F60CCC9E" },
             { "abgx360_v1.0.7_setup_hadzz.exe", "3AAAB159969C60434F6B65CDB7C5DFDF66F45D7EB3C3F9EF03701F77FC75F7BE" },
             { "xenia_canary.exe", "8946563CAE2DA4D8F08F7335E6E2627A42EE670231F2F8B8E917FABDCC914675" },   // Xenia Canary release 02d2cb5 (2026-03-24)
+            { "xemu.exe", "440B66CE03462360147333D5680F86934C8A8A4C177E656ED84233B7D87A02AD" },           // xemu v0.8.140
         };
 
         /// <summary>Checks every bundled tool now: (file name, "Verified" / "Missing" / "MODIFIED").</summary>
@@ -56,8 +57,8 @@ namespace X360GameHack.Core.Services
         /// <summary>
         /// Opens the file with read-only sharing and verifies its hash. Returns the open handle (dispose it after
         /// the process has started) or null when verification fails (the reason is logged).
-        /// External programs the user picked themselves (Xenia, xemu, installed abgx360) are not bundled,
-        /// so they are only locked, not hash-checked.
+        /// External programs the user picked themselves outside the program folder (e.g. installed abgx360 or a custom emulator)
+        /// are not bundled, so they are only locked, not hash-checked.
         /// </summary>
         public static FileStream LockAndVerify(string exePath)
         {

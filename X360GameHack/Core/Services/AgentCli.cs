@@ -161,6 +161,35 @@ namespace X360GameHack.Core.Services
             new Command { Name = "ghidra", Does = "Writes a Ghidra-ready export (decoded image, map, script) into a new sub-folder.", Writes = true,
                           Params = new[] { P("xex", Kind.Path, "The XEX file."), P("folder", Kind.Path, "The folder the new sub-folder is created in.") }, Run = a => Ghidra(a.File("xex"), a.Path("folder")) },
 
+            // ---- Call of Duty fastfiles
+            new Command { Name = "ff-info", Does = "Identifies a Call of Duty fastfile (.ff). Supported Xbox 360 layouts also report the zone size, asset and raw file counts, and chunk hash status for signed files.",
+                          Params = new[] { P("ff", Kind.Path, "The .ff file.") }, Run = a => FfInfo(a.File("ff")) },
+            new Command { Name = "ff-list", Does = "Lists the raw files and scripts found in a supported Xbox 360 fastfile, with sizes, space for edits, and references to files in other fastfiles.",
+                          Params = new[] { P("ff", Kind.Path, "The .ff file.") }, Run = a => FfList(a.File("ff")) },
+            new Command { Name = "ff-extract", Does = "Copies the raw files found in a supported Xbox 360 fastfile into a folder, keeping their paths.", Writes = true,
+                          Params = new[] { P("ff", Kind.Path, "The .ff file."), P("folder", Kind.Path, "Where the files go (created if missing).") }, Run = a => FfExtract(a.File("ff"), a.Path("folder")) },
+            new Command { Name = "ff-scripts", Does = "Exports scripts from the supported Xbox 360 fastfiles in a game folder and its subfolders. Identical copies share an output file. Different versions get separate files, and _scripts-index.txt records each source and any unreadable entries.", Writes = true,
+                          Params = new[] { P("folder", Kind.Path, "The game folder with the .ff files."), P("output", Kind.Path, "Where the new scripts folder is made (created if missing).") }, Run = a => FfScripts(a.Path("folder"), a.Path("output")) },
+            new Command { Name = "ff-replace", Does = "Writes a new fastfile with raw files replaced in their original slots. Rebuilt hashes and game signatures are separate checks. Signed files retain the original signature, which only authenticates the original content.", Writes = true,
+                          Params = new[] { P("ff", Kind.Path, "The original .ff file."), P("output", Kind.Path, "The fastfile to create (must not exist)."),
+                                           P("swaps", Kind.List, "One or more  name-in-fastfile=file-on-this-PC  pairs, for example  maps/_zombiemode.gsc=C:\\mods\\_zombiemode.gsc") },
+                          Run = a => FfReplace(a.File("ff"), a.Path("output"), a.List("swaps")) },
+            new Command { Name = "ff-compile", Does = "Compiles GSC source with X360GameHack's own compiler for the fastfile's game (Black Ops II, Ghosts or Modern Warfare 3) and writes a NEW fastfile in which that compiled script replaces the one of the same name (it must fit the script's place; Black Ops II /# #/ developer blocks are left out only when that makes it fit). The original .ff is only read.", Writes = true,
+                          Params = new[] { P("ff", Kind.Path, "The original Black Ops II / Ghosts / MW3 .ff file."), P("output", Kind.Path, "The fastfile to create (must not exist)."),
+                                           P("script", Kind.Text, "The compiled script's name in the fastfile as ff-list shows it, e.g. maps/mp/gametypes/_rank.gsc (BO2), or for Ghosts / MW3 its number or the path it stands for (84 or maps/mp/gametypes/_persistence)"), P("source", Kind.Path, "The GSC source file (for example one written by ff-scripts and edited).") },
+                          Run = a => FfCompile(a.File("ff"), a.Path("output"), a.Text("script"), a.File("source")) },
+            // ---- Call of Duty asset packs
+            new Command { Name = "pak-list", Does = "Lists entries and available modes for an Xbox 360 Call of Duty pack or standalone XMem stream.",
+                          Params = new[] { P("pack", Kind.Path, "The .pak, .ipak, or .xmem file.") }, Run = a => PakList(a.File("pack")) },
+            new Command { Name = "pak-extract", Does = "Extracts a supported Xbox 360 Call of Duty pack or standalone XMem stream into a new folder.", Writes = true,
+                          Params = new[] { P("pack", Kind.Path, "The .pak, .ipak, or .xmem file."), P("folder", Kind.Path, "The new output folder."),
+                                           P("mode", Kind.Text, "packed (default) or decoded (when available).", true),
+                                           P("window", Kind.Number, "LZX window size in KiB for standalone XMem in decoded mode. Default: 512.", true) }, Run = a => PakExtract(a) },
+            new Command { Name = "pak-replace", Does = "Replaces one asset in a new copy of a supported Xbox 360 Call of Duty pack.", Writes = true,
+                          Params = new[] { P("pack", Kind.Path, "The original .pak or .ipak file."), P("entry", Kind.Number, "The one-based index shown by pak-list."),
+                                           P("replacement", Kind.Path, "The replacement asset file."), P("output", Kind.Path, "A new PAK or IPAK file."),
+                                           P("mode", Kind.Text, "packed (default) preserves stored size. decoded rebuilds a supported Black Ops II IPAK or fits a Modern Warfare 2, Modern Warfare 3, or Ghosts texture in its original slot. XMem compression uses the installed Xbox 360 SDK.", true) },
+                          Run = a => PakReplace(a) },
             // ---- disc images
             new Command { Name = "iso-list", Does = "Every file in an Xbox / Xbox 360 disc image with its path and size.",
                           Params = new[] { P("iso", Kind.Path, "The disc image.") }, Run = a => IsoList(a.File("iso")) },
@@ -195,6 +224,9 @@ namespace X360GameHack.Core.Services
             new Command { Name = "nand-stages", Does = "Writes every boot stage and patch-slot stage of a flash dump into a new folder: <stage>.bin as stored and <stage>_dec.bin decrypted as J-Runner decrypts it (published 1BL key; the CPU key from cpukey= or a cpukey.txt beside the dump for stages paired to the console). A stage that does not decrypt right is written as stored only. The dump is only read.", Writes = true,
                           Params = new[] { P("dump", Kind.Path, "The flash dump."), P("folder", Kind.Path, "A new folder (must not exist or be empty)."), P("options", Kind.List, "cpukey=<32 hex digits or a file>", true) },
                           Run = a => NandStages(a.File("dump"), a.Path("folder"), a.List("options")) },
+            new Command { Name = "nand-kernel", Does = "Extracts xboxkrnl.exe and hypervisor.bin from an Xbox 360 NAND into a new folder. Exports the base build by default or reconstructs and checks the dashboard build in a selected patch slot.", Writes = true,
+                          Params = new[] { P("dump", Kind.Path, "The flash dump."), P("folder", Kind.Path, "A new output folder."), P("options", Kind.List, "cpukey=<32 hex digits or a file>  slot=<patch slot number>", true) },
+                          Run = a => NandKernelExtract(a.File("dump"), a.Path("folder"), a.List("options")) },
             new Command { Name = "nand-replace-file", Does = "Writes a new flash dump with one flash-file-system file replaced - for swapping a boot animation (bootanim.xex) or another system file on an RGH / JTAG console. The file keeps its own blocks, so a same-size-or-smaller replacement is written in place (a larger one is refused); the result is read back and checked before it is kept. The source dump is only read. Flash it the way you flash a NAND; keep the original as a backup. Untested on a real console yet (BETA).", Writes = true,
                           Params = new[] { P("dump", Kind.Path, "The flash dump to start from."), P("name", Kind.Text, "The file in the flash file system to replace, e.g. bootanim.xex."), P("source", Kind.Path, "The replacement file (for a boot animation, a bootanim.xex)."), P("output", Kind.Path, "The new flash dump to write (must not exist).") },
                           Run = a => NandReplaceFile(a.File("dump"), a.Text("name"), a.File("source"), a.Path("output")) },
@@ -267,6 +299,13 @@ namespace X360GameHack.Core.Services
             new Command { Name = "console-find", Does = "Searches the local network for consoles running XBDM and returns their IP addresses." , Run = a => ConsoleFind() },
             new Command { Name = "console-info", Does = "Name, type, kernel and XBDM version, running title, drives with free space and loaded modules of a console.",
                           Params = new[] { P("ip", Kind.Text, "The console's IP address, for example 192.168.1.50.") }, Run = a => OnConsole(a.Text("ip"), ConsoleInfo) },
+            new Command { Name = "console-tu-check", Does = "Checks whether the game running on an Xbox 360 matches the exact Title ID, Media ID and target executable version in a local title update package. Uses read-only XBDM.",
+                          Params = new[] { P("ip", Kind.Text, "The console's IP address."), P("update", Kind.Path, "The local title update package.") },
+                          Run = a => ConsoleTuCheck(a.Text("ip"), a.File("update")) },
+            new Command { Name = "console-gsc-stage", Writes = true, Does = "Transfers a GSC or CSC file to a new file in an existing console-side mod loader folder after checking the running game against a title update package.",
+                          Params = new[] { P("ip", Kind.Text, "The console's IP address."), P("update", Kind.Path, "The local title update package."),
+                              P("script", Kind.Path, "The local GSC or CSC file in the format the loader expects."), P("remote", Kind.Text, "The full destination script path in the loader's folder.") },
+                          Run = a => ConsoleGscStage(a.Text("ip"), a.File("update"), a.File("script"), a.Text("remote")) },
             new Command { Name = "console-list", Does = "Files and folders in a folder on the console.",
                           Params = new[] { P("ip", Kind.Text, "The console's IP address."), P("folder", Kind.Text, "Folder on the console, for example Hdd:\\ or Hdd:\\Content.") }, Run = a => OnConsole(a.Text("ip"), () => ConsoleList(a.Text("folder"))) },
             new Command { Name = "console-get", Does = "Downloads one file from the console to this PC.",
@@ -741,11 +780,15 @@ namespace X360GameHack.Core.Services
                         { "name", v.Name }, { "offset", "0x" + v.Offset.ToString("X") }, { "size", v.Length }, { "system", v.BigEndian ? "Xbox 360 (XTAF)" : "original Xbox (FATX)" },
                         { "clusterSize", v.ClusterSize }
                     }).ToList();
-                    using (var fs = File.OpenRead(path)) r["layout"] = DriveFormatter.Detect(fs, out _)?.ToString() ?? "not one this program makes";
+                    bool qcow = Qcow2ImageStream.IsImage(path);
+                    if (qcow) r["container"] = "QCOW2 (read-only)";
+                    using (Stream fs = qcow ? (Stream)new Qcow2ImageStream(path) : File.OpenRead(path))
+                        r["layout"] = DriveFormatter.Detect(fs, out _)?.ToString() ?? "not one this program makes";
                 }
                 finally { foreach (var v in vols) v.Dispose(); }
                 r["next"] = "drive-list / drive-extract / drive-check / drive-recover-list";
             }
+            else if (kind == WorkingFileKind.CodPak) r["next"] = "pak-list / pak-extract / pak-replace";
             else if (XisoImage.Probe(path) != null) { r["discImage"] = XisoImage.Describe(XisoImage.Probe(path).Value); r["next"] = "iso-list / iso-extract / iso-swap"; }
             return r;
         }
@@ -976,6 +1019,152 @@ namespace X360GameHack.Core.Services
                 into.Add(new Dictionary<string, object> { { "path", e.RelativePath }, { "size", e.Size }, { "folder", e.IsDirectory } });
                 if (e.IsDirectory) Flatten(e.Children, into);
             }
+        }
+
+        private static object FfInfo(string ff)
+        {
+            var k = CodFastFile.IdentifyFile(ff) ?? throw new InvalidDataException("Not a Call of Duty fastfile.");
+            var r = Ok();
+            r["game"] = k.GameName; r["platform"] = k.Platform; r["magic"] = k.Magic; r["version"] = "0x" + k.Version.ToString("X"); r["signed"] = k.Signed; r["readable"] = k.Readable;
+            if (!k.Readable) { r["note"] = "This game or platform is identified. This fastfile layout has no reader."; return r; }
+            var f = CodFastFile.Open(ff);
+            r["zone"] = f.Zone.Length; r["assets"] = f.AssetCount; r["scriptStrings"] = f.ScriptStringCount;
+            r["rawFilesListed"] = f.ListedRawFiles; r["rawFilesFound"] = f.RawFiles.Count;
+            r["assetTypes"] = f.AssetTypeCounts.OrderBy(x => x.Key).ToDictionary(x => f.TypeName(x.Key), x => x.Value);
+            if (k.Signed)
+            {
+                r["hashesOk"] = f.HasHashTree ? (bool?)f.HashTreeOk : null;
+                r["chunksChecked"] = f.CheckedChunks;
+                r["badChunks"] = f.BadChunkHashes;
+            }
+            r["next"] = "ff-list to see the raw files, ff-extract to copy them out, ff-replace to write a changed copy.";
+            return r;
+        }
+
+        private static object FfList(string ff)
+        {
+            var f = CodFastFile.Open(ff);
+            var r = Ok();
+            r["count"] = f.RawFiles.Count;
+            r["files"] = f.RawFiles.Select(x => new Dictionary<string, object> { { "name", x.Name }, { "size", x.Length }, { "room", CodFastFile.Room(x) }, { "packed", x.Compressed }, { "compiledScript", x.IsCompiledScript }, { "text", x.IsText }, { "reference", x.IsReference }, { "scriptChecksumFailed", x.BadScriptChecksum } }).ToList();
+            return r;
+        }
+
+        private static object PakList(string path)
+        {
+            var pack = CodPak.Open(path, CancellationToken.None);
+            var result = Ok();
+            result["format"] = pack.Kind.ToString();
+            result["count"] = pack.Entries.Count;
+            result["canExtractDecoded"] = pack.CanDecode;
+            result["canReplacePacked"] = pack.CanReplace;
+            result["canReplaceDecoded"] = pack.CanReplaceDecoded;
+            result["entries"] = pack.Entries.Select((e, index) => new { index = index + 1, name = e.Name, offset = e.Offset, size = e.Length }).ToArray();
+            return result;
+        }
+
+        private static object PakExtract(Args args)
+        {
+            bool decoded = PakModeDecoded(args);
+            string folder = args.Path("folder");
+            var pack = CodPak.Open(args.File("pack"), CancellationToken.None);
+            int window = args.Number("window", CodPak.DefaultXMemWindowKiB);
+            if (args.Has("window") && (!decoded || pack.Kind != CodPakKind.XMem || !CodPak.XMemWindowSizes.Contains(window)))
+                throw new ArgumentException("The window must be 32, 64, 128, 256, 512, 1024, or 2048 KiB and applies to decoded standalone XMem only.");
+            int files = pack.ExtractAll(folder, decoded, null, CancellationToken.None, window);
+            var result = Ok();
+            result["folder"] = folder;
+            result["files"] = files;
+            return result;
+        }
+
+        private static object PakReplace(Args args)
+        {
+            string output = args.Path("output");
+            MustNotExist(output);
+            bool decoded = PakModeDecoded(args);
+            var pack = CodPak.Open(args.File("pack"), CancellationToken.None);
+            int index = args.Number("entry", 0);
+            if (index <= 0 || index > pack.Entries.Count) throw new ArgumentException("Choose an entry index from pak-list.");
+            var entry = pack.Entries[index - 1];
+            string replacement = args.File("replacement");
+            if (decoded) pack.ReplaceDecodedTexture(entry, replacement, output, CancellationToken.None, replaceExisting: false);
+            else pack.ReplaceEntry(entry, replacement, output, CancellationToken.None, replaceExisting: false);
+            var result = Ok();
+            result["output"] = output;
+            result["entry"] = entry.Name;
+            return result;
+        }
+
+        private static bool PakModeDecoded(Args args)
+        {
+            string mode = args.Has("mode") ? args.Text("mode").Trim().ToLowerInvariant() : "packed";
+            if (mode != "packed" && mode != "decoded") throw new ArgumentException("The mode must be packed or decoded.");
+            return mode == "decoded";
+        }
+
+        private static object FfExtract(string ff, string folder)
+        {
+            Directory.CreateDirectory(folder);
+            var f = CodFastFile.Open(ff);
+            var r = Ok(); r["folder"] = folder; r["files"] = f.ExtractAll(folder);
+            return r;
+        }
+
+        private static object FfScripts(string folder, string output)
+        {
+            if (!Directory.Exists(folder)) throw new DirectoryNotFoundException("Not found: " + folder);
+            Directory.CreateDirectory(output);
+            var rep = CodScripts.ExtractGame(folder, output, null, CancellationToken.None);
+            var r = Ok();
+            r["folder"] = rep.Folder; r["fastfiles"] = rep.FastFiles; r["read"] = rep.ReadFastFiles; r["scripts"] = rep.Unique; r["variants"] = rep.Variants;
+            r["sameCopies"] = rep.Duplicates; r["skipped"] = rep.Skipped.Take(100).ToList(); r["skippedCount"] = rep.Skipped.Count;
+            r["index"] = Path.Combine(rep.Folder, "_scripts-index.txt");
+            return r;
+        }
+        private static object FfReplace(string ff, string output, IList<string> swaps)
+        {
+            MustNotExist(output);
+            var f = CodFastFile.Open(ff);
+            var done = new List<string>();
+            foreach (var s in swaps)
+            {
+                int eq = s.IndexOf('=');
+                if (eq <= 0) throw new ArgumentException("A swap must look like name-in-fastfile=file-on-this-PC: " + s);
+                string name = s.Substring(0, eq).Trim().Replace('\\', '/'), file = s.Substring(eq + 1).Trim();
+                var raw = f.RawFiles.FirstOrDefault(x => !x.IsReference && string.Equals(x.Name.Replace('\\', '/'), name, StringComparison.OrdinalIgnoreCase))
+                          ?? throw new ArgumentException(name + " is not a raw file in this fastfile (ff-list shows the names).");
+                if (!File.Exists(file)) throw new FileNotFoundException("Not found: " + file);
+                f.Replace(raw, File.ReadAllBytes(file));
+                done.Add(raw.Name);
+            }
+            f.SaveAs(output);
+            var r = Ok(); r["output"] = output; r["replaced"] = done; r["signed"] = f.Kind.Signed;
+            if (f.Kind.Signed) r["note"] = "Signed file: hashes are fresh, the RSA signature is Activision's and the game checks it itself - needs a patched default_mp.xex.";
+            return r;
+        }
+
+        private static object FfCompile(string ff, string output, string script, string source)
+        {
+            MustNotExist(output);
+            var f = CodFastFile.Open(ff);
+            string name = script.Trim().Replace('\\', '/');
+            var raw = f.RawFiles.FirstOrDefault(x => !x.IsReference && (string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase) || string.Equals(x.Alias, name, StringComparison.OrdinalIgnoreCase)))
+                      ?? throw new ArgumentException(name + " is not in this fastfile (ff-list shows the names).");
+            if (!f.IsDecompilable(raw)) throw new ArgumentException(raw.Name + " is not a compiled script that can be compiled back (Black Ops II, Ghosts or MW3).");
+            string text = File.ReadAllText(source);
+            if (text.Contains("// (not decompiled:")) throw new ArgumentException("The source still holds functions shown only as instructions (marked \"not decompiled\") - those cannot be compiled; write them as GSC or take a script that decompiled fully.");
+            int size, room;
+            // Ghosts / MW3 #include: the functions of the included scripts, from every fastfile of the game's folder (read only when needed)
+            Func<string, ICollection<string>> includes = null;
+            if (!f.IsT6Script(raw) && System.Text.RegularExpressions.Regex.IsMatch(text, @"(?m)^\s*#include\b"))
+                includes = f.IncludeLookup(CodScripts.BuildIndex(Path.GetDirectoryName(Path.GetFullPath(ff)), null, System.Threading.CancellationToken.None));
+            try { size = f.CompiledSize(raw, text, out room, out bool _, includes); f.ReplaceCompiledSource(raw, text, includes); }
+            catch (GscCompileException ex) { throw new ArgumentException("The source does not compile: " + ex.Message); }
+            f.SaveAs(output);
+            var r = Ok(); r["output"] = output; r["script"] = raw.Name; r["compiledBytes"] = size; r["slotBytes"] = room; r["signed"] = f.Kind.Signed;
+            if (f.Kind.Signed) r["note"] = "Signed file: the RSA signature is Activision's and the game checks it - a patched XEX is needed for an edited signed fastfile.";
+            return r;
         }
 
         private static object IsoList(string iso)
@@ -1234,19 +1423,7 @@ namespace X360GameHack.Core.Services
         {
             if (File.Exists(folder) || Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any()) throw new IOException("\"" + folder + "\" already exists - give a new folder.");
             var n = NandImage.Open(dump);
-            string keyText = NandKeyText(dump, options, false, out _);
-            byte[] key = null;
-            bool unlocks = false;
-            if (keyText != null)
-            {
-                key = NandImage.ParseCpuKey(keyText.Trim().Split(new[] { '\r', '\n', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault());
-                if (key == null) throw new ArgumentException("A CPU key is 32 hex digits.");
-                var kv = n.DecryptKeyVault(key);
-                unlocks = kv != null && kv.CpuKeyMatches;
-                if (!unlocks) { Array.Clear(key, 0, key.Length); key = null; }
-            }
-            var chain = n.DecryptBootChain(key);
-            if (key != null) Array.Clear(key, 0, key.Length);
+            var chain = NandChain(n, options, out bool keySupplied, out bool unlocks);
             if (n.Bootloaders.Count == 0) throw new InvalidDataException("No boot stages were found in this dump.");
             Directory.CreateDirectory(folder);
             var written = new List<object>();
@@ -1257,7 +1434,7 @@ namespace X360GameHack.Core.Services
                 var e = new Dictionary<string, object> { { "stage", b.Name }, { "build", b.Build }, { "bytes", stored.Length }, { "sha256", Sha256(stored) } };
                 var d = chain.FirstOrDefault(x => x.Stage == b);
                 if (d == null) e["decrypted"] = "no - the stage it depends on is missing";
-                else if (d.LooksRight == false) e["decrypted"] = "no - " + d.How + (keyText != null && !unlocks ? " (the CPU key given does not unlock this console's keyvault)" : "");
+                else if (d.LooksRight == false) e["decrypted"] = "no - " + d.How + (keySupplied && !unlocks ? " (the CPU key given does not unlock this console's keyvault)" : "");
                 else
                 {
                     File.WriteAllBytes(PathSafety.CombineUnder(folder, b.Name + "_dec.bin"), d.Data);
@@ -1268,6 +1445,61 @@ namespace X360GameHack.Core.Services
             }
             var r = Ok();
             r["folder"] = Path.GetFullPath(folder); r["cpuKeyUsed"] = unlocks; r["stages"] = written;
+            return r;
+        }
+
+        private static List<NandDecryptedStage> NandChain(NandImage n, List<string> options, out bool keySupplied, out bool unlocks)
+        {
+            string keyText = NandKeyText(n.Path, options, false, out _);
+            keySupplied = keyText != null;
+            byte[] key = null;
+            unlocks = false;
+            try
+            {
+                if (keySupplied)
+                {
+                    key = NandImage.ParseCpuKey(keyText.Trim().Split(new[] { '\r', '\n', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault());
+                    if (key == null) throw new ArgumentException("A CPU key is 32 hex digits.");
+                    unlocks = n.DecryptKeyVault(key)?.CpuKeyMatches == true;
+                }
+                return n.DecryptBootChain(unlocks ? key : null);
+            }
+            finally
+            {
+                if (key != null) Array.Clear(key, 0, key.Length);
+            }
+        }
+
+        private static object NandKernelExtract(string dump, string folder, List<string> options)
+        {
+            int? slot = null;
+            var keyOptions = new List<string>();
+            foreach (string option in options)
+            {
+                int split = option.IndexOf('=');
+                if (split < 0 || !option.Substring(0, split).Trim().Equals("slot", StringComparison.OrdinalIgnoreCase))
+                {
+                    keyOptions.Add(option);
+                    continue;
+                }
+                if (slot.HasValue || !int.TryParse(option.Substring(split + 1), out int number) || number < 0)
+                    throw new ArgumentException("Supply one nonnegative patch slot number, for example slot=0.");
+                slot = number;
+            }
+            var n = NandImage.Open(dump);
+            var chain = NandChain(n, keyOptions, out _, out _);
+            var image = slot.HasValue ? NandKernel.ReadPatched(n, chain, slot.Value) : NandKernel.ReadBase(chain);
+            image.Save(folder);
+            var r = Ok();
+            r["folder"] = Path.GetFullPath(folder);
+            if (slot.HasValue)
+            {
+                r["dashboardBuild"] = image.Build;
+                r["slot"] = slot.Value;
+            }
+            else r["baseBuild"] = image.Build;
+            r["kernelSha256"] = Sha256(image.Kernel);
+            r["hypervisorSha256"] = Sha256(image.Hypervisor);
             return r;
         }
 
@@ -2049,6 +2281,87 @@ namespace X360GameHack.Core.Services
             r["modules"] = ConsoleService.RunAsync(c => c.GetModules()).GetAwaiter().GetResult()
                 .Select(m => new Dictionary<string, object> { { "name", m.Name }, { "base", H(m.BaseAddress) }, { "size", H(m.Size) } }).ToList();
             return r;
+        }
+
+        private static TuPackage ReadExactTitleUpdate(string updatePath)
+        {
+            var update = TitleUpdateCheck.ReadPackage(updatePath);
+            if (!update.IsTitleUpdate) throw new ArgumentException("Choose an Xbox 360 title update package.");
+            if (!update.HasPatch || update.TargetVersion == 0 || update.TitleId == 0 || update.MediaId == 0)
+                throw new ArgumentException("This package does not identify an exact title, media and target executable version.");
+            return update;
+        }
+
+        private static bool MatchesRunningTitle((uint TitleId, uint MediaId, uint Version) running, TuPackage update)
+            => running.TitleId == update.TitleId && running.MediaId == update.MediaId && running.Version == update.TargetVersion;
+
+        private static object ConsoleTuCheck(string ip, string updatePath)
+        {
+            var update = ReadExactTitleUpdate(updatePath);
+            return OnConsole(ip, () =>
+            {
+                var running = ConsoleService.RunAsync(c => c.GetRunningTitleIdentity()).GetAwaiter().GetResult();
+                if (running.TitleId == 0 || running.MediaId == 0 || running.Version == 0)
+                    throw new InvalidOperationException("The running executable's title, media and version could not all be read.");
+
+                var response = Ok();
+                response["matches"] = MatchesRunningTitle(running, update);
+                response["runningTitleId"] = H(running.TitleId);
+                response["runningMediaId"] = H(running.MediaId);
+                response["runningVersion"] = TitleUpdateCheck.VersionText(running.Version);
+                response["expectedTitleId"] = H(update.TitleId);
+                response["expectedMediaId"] = H(update.MediaId);
+                response["expectedVersion"] = TitleUpdateCheck.VersionText(update.TargetVersion);
+                return response;
+            });
+        }
+
+        private static object ConsoleGscStage(string ip, string updatePath, string script, string remote)
+        {
+            string destination = ConsolePath(remote);
+            string extension = Path.GetExtension(script);
+            if (!CodScripts.IsScript(script) || !string.Equals(extension, Path.GetExtension(destination), StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("The local and console files must have the same .gsc or .csc extension.");
+            int separator = destination.LastIndexOf('\\');
+            if (separator <= destination.IndexOf(':') + 1)
+                throw new ArgumentException("Choose an existing loader folder below the console drive root.");
+            string folder = destination.Substring(0, separator);
+            string temporary = ConsolePath(folder + "\\stage-" + Guid.NewGuid().ToString("N") + ".tmp");
+            var update = ReadExactTitleUpdate(updatePath);
+
+            return OnConsole(ip, () => ConsoleService.RunAsync(c =>
+            {
+                if (!MatchesRunningTitle(c.GetRunningTitleIdentity(), update))
+                    throw new InvalidOperationException("The running game's title, media and version must exactly match this update.");
+                if (c.GetFileAttributes(folder)?.Directory != true)
+                    throw new DirectoryNotFoundException("The console-side loader folder could not be found.");
+                if (c.GetFileAttributes(destination) != null)
+                    throw new IOException("That script already exists in the loader's folder.");
+
+                ulong length = (ulong)new FileInfo(script).Length;
+                try
+                {
+                    c.File.SendFile(script, temporary);
+                    if (c.GetFileAttributes(temporary)?.Size != length)
+                        throw new IOException("The transferred file size does not match the local script.");
+                    if (!MatchesRunningTitle(c.GetRunningTitleIdentity(), update))
+                        throw new InvalidOperationException("The running game changed during the transfer.");
+                    if (c.GetFileAttributes(destination) != null)
+                        throw new IOException("The destination appeared during the transfer.");
+                    c.File.Rename(temporary, destination);
+                    if (c.GetFileAttributes(temporary) != null || c.GetFileAttributes(destination)?.Size != length)
+                        throw new IOException("The console could not verify the staged file.");
+                }
+                finally
+                {
+                    if (c.GetFileAttributes(temporary) != null) c.File.Delete(temporary);
+                }
+                var response = Ok();
+                response["remote"] = destination;
+                response["bytes"] = length;
+                response["state"] = "staged";
+                return (object)response;
+            }).GetAwaiter().GetResult());
         }
 
         private static object ConsoleList(string folder)
